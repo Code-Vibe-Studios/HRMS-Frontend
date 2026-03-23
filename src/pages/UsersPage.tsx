@@ -1,0 +1,396 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+import toast from 'react-hot-toast';
+import { z } from 'zod';
+
+import { useAuthStore } from '../auth/authStore';
+import Modal from '../components/Modal';
+import Table from '../components/Table';
+import { createUser, getUsers, updateUser } from '../services/userService';
+import type { CreateUserPayload, Role, UpdateUserPayload, User } from '../types';
+import { getErrorMessage } from '../utils/error';
+import { canEditUserRole, getManageableRoles } from '../utils/role';
+
+const formRoleSchema = z.enum(['ADMIN', 'HR', 'EMPLOYEE']);
+
+const createUserSchema = z.object({
+  email: z.string().email('Enter a valid email address.'),
+  password: z.string().min(8, 'Password should be at least 8 characters.'),
+  role: formRoleSchema,
+  designation: z.string().min(2, 'Designation is required.'),
+});
+
+const editUserSchema = z.object({
+  role: formRoleSchema,
+  designation: z.string().min(2, 'Designation is required.'),
+});
+
+type CreateUserFormValues = z.infer<typeof createUserSchema>;
+type EditUserFormValues = z.infer<typeof editUserSchema>;
+
+const roleOptions: Exclude<Role, 'SUPER_ADMIN'>[] = ['ADMIN', 'HR', 'EMPLOYEE'];
+
+const getUserApiIdentifier = (user: User) => user.id;
+
+const UsersPage = () => {
+  const queryClient = useQueryClient();
+  const currentRole = useAuthStore((state) => state.role);
+  const manageableRoles = useMemo(() => getManageableRoles(currentRole), [currentRole]);
+  const canEditUsers = canEditUserRole(currentRole);
+
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+
+  const usersQuery = useQuery({
+    queryKey: ['users'],
+    queryFn: getUsers,
+  });
+
+  useEffect(() => {
+    if (usersQuery.error) {
+      toast.error(getErrorMessage(usersQuery.error));
+    }
+  }, [usersQuery.error]);
+
+  const createForm = useForm<CreateUserFormValues>({
+    resolver: zodResolver(createUserSchema),
+    defaultValues: {
+      email: '',
+      password: '',
+      role: 'EMPLOYEE',
+      designation: '',
+    },
+  });
+
+  const editForm = useForm<EditUserFormValues>({
+    resolver: zodResolver(editUserSchema),
+    defaultValues: {
+      role: 'EMPLOYEE',
+      designation: '',
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (payload: CreateUserPayload) => createUser(payload),
+    onSuccess: () => {
+      toast.success('User created successfully.');
+      createForm.reset();
+      setCreateModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (error) => {
+      const message = getErrorMessage(error);
+      createForm.setError('root', { message });
+      toast.error(message);
+    },
+  });
+
+  const editMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: UpdateUserPayload }) =>
+      updateUser(id, payload),
+    onSuccess: () => {
+      toast.success('User updated successfully.');
+      setEditingUser(null);
+      editForm.reset();
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (error) => {
+      const message = getErrorMessage(error);
+      editForm.setError('root', { message });
+      toast.error(message);
+    },
+  });
+
+  const onCreateUser = (values: CreateUserFormValues) => {
+    if (currentRole === 'HR' && values.role !== 'EMPLOYEE') {
+      createForm.setError('role', {
+        message: 'HR can create only EMPLOYEE users.',
+      });
+      return;
+    }
+
+    createMutation.mutate(values);
+  };
+
+  const onEditUser = (values: EditUserFormValues) => {
+    if (!editingUser || !canEditUsers) {
+      return;
+    }
+
+    const targetId = getUserApiIdentifier(editingUser);
+    if (!targetId) {
+      toast.error('Unable to identify selected user.');
+      return;
+    }
+
+    editMutation.mutate({
+      id: targetId,
+      payload: {
+        role: values.role,
+        designation: values.designation,
+      },
+    });
+  };
+
+  const openEditModal = (user: User) => {
+    if (!canEditUsers || user.role === 'SUPER_ADMIN') {
+      return;
+    }
+
+    setEditingUser(user);
+    editForm.reset({
+      role: user.role,
+      designation: user.designation,
+    });
+  };
+
+  return (
+    <section className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-900">Users</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Manage users, roles, and designations.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            createForm.reset();
+            setCreateModalOpen(true);
+          }}
+          className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-teal-700"
+        >
+          Create User
+        </button>
+      </div>
+
+      {usersQuery.isLoading ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-sm">
+          Loading users...
+        </div>
+      ) : (
+        <Table
+          data={usersQuery.data || []}
+          rowKey={(user) => getUserApiIdentifier(user) || user.email}
+          emptyMessage="No users found."
+          columns={[
+            {
+              key: 'userId',
+              header: 'User ID',
+              render: (user) => (
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  {user.id}
+                </span>
+              ),
+            },
+            {
+              key: 'email',
+              header: 'Email',
+              render: (user) => <p className="font-medium text-slate-900">{user.email}</p>,
+            },
+            {
+              key: 'role',
+              header: 'Role',
+              render: (user) => (
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  {user.role}
+                </span>
+              ),
+            },
+            {
+              key: 'designation',
+              header: 'Designation',
+              render: (user) => user.designation,
+            },
+            {
+              key: 'actions',
+              header: 'Actions',
+              render: (user) =>
+                canEditUsers && user.role !== 'SUPER_ADMIN' ? (
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(user)}
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    Edit
+                  </button>
+                ) : (
+                  <span className="text-xs text-slate-400">Not allowed</span>
+                ),
+            },
+          ]}
+        />
+      )}
+
+      <Modal title="Create User" isOpen={createModalOpen} onClose={() => setCreateModalOpen(false)}>
+        <form className="space-y-4" onSubmit={createForm.handleSubmit(onCreateUser)}>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="create-email">
+              Email
+            </label>
+            <input id="create-email" type="email" {...createForm.register('email')} />
+            {createForm.formState.errors.email ? (
+              <p className="mt-1 text-xs text-rose-600">
+                {createForm.formState.errors.email.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="create-password">
+              Password
+            </label>
+            <input
+              id="create-password"
+              type="password"
+              {...createForm.register('password')}
+            />
+            {createForm.formState.errors.password ? (
+              <p className="mt-1 text-xs text-rose-600">
+                {createForm.formState.errors.password.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="create-role">
+              Role
+            </label>
+            <select id="create-role" {...createForm.register('role')}>
+              {roleOptions.map((option) => (
+                <option
+                  key={option}
+                  value={option}
+                  disabled={!manageableRoles.includes(option)}
+                >
+                  {option}
+                </option>
+              ))}
+            </select>
+            {createForm.formState.errors.role ? (
+              <p className="mt-1 text-xs text-rose-600">
+                {createForm.formState.errors.role.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <label
+              className="mb-1 block text-sm font-medium text-slate-700"
+              htmlFor="create-designation"
+            >
+              Designation
+            </label>
+            <input
+              id="create-designation"
+              type="text"
+              {...createForm.register('designation')}
+            />
+            {createForm.formState.errors.designation ? (
+              <p className="mt-1 text-xs text-rose-600">
+                {createForm.formState.errors.designation.message}
+              </p>
+            ) : null}
+          </div>
+
+          {createForm.formState.errors.root?.message ? (
+            <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              {createForm.formState.errors.root.message}
+            </p>
+          ) : null}
+
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setCreateModalOpen(false)}
+              className="w-1/2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={createMutation.isPending}
+              className="w-1/2 rounded-lg bg-teal-600 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {createMutation.isPending ? 'Saving...' : 'Create'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        title="Edit User"
+        isOpen={Boolean(editingUser) && canEditUsers}
+        onClose={() => setEditingUser(null)}
+      >
+        <form className="space-y-4" onSubmit={editForm.handleSubmit(onEditUser)}>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="edit-role">
+              Role
+            </label>
+            <select id="edit-role" {...editForm.register('role')}>
+              {roleOptions.map((option) => (
+                <option
+                  key={option}
+                  value={option}
+                  disabled={!manageableRoles.includes(option)}
+                >
+                  {option}
+                </option>
+              ))}
+            </select>
+            {editForm.formState.errors.role ? (
+              <p className="mt-1 text-xs text-rose-600">
+                {editForm.formState.errors.role.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <label
+              className="mb-1 block text-sm font-medium text-slate-700"
+              htmlFor="edit-designation"
+            >
+              Designation
+            </label>
+            <input id="edit-designation" type="text" {...editForm.register('designation')} />
+            {editForm.formState.errors.designation ? (
+              <p className="mt-1 text-xs text-rose-600">
+                {editForm.formState.errors.designation.message}
+              </p>
+            ) : null}
+          </div>
+
+          {editForm.formState.errors.root?.message ? (
+            <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              {editForm.formState.errors.root.message}
+            </p>
+          ) : null}
+
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setEditingUser(null)}
+              className="w-1/2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={editMutation.isPending}
+              className="w-1/2 rounded-lg bg-teal-600 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {editMutation.isPending ? 'Saving...' : 'Update'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </section>
+  );
+};
+
+export default UsersPage;
