@@ -7,9 +7,10 @@ import Table from '../components/Table';
 import { getMyMonthlyAttendance } from '../services/attendanceService';
 import { getDashboard } from '../services/dashboardService';
 import { getLeaveBalance, getLeaveTypes } from '../services/leaveService';
-import type { AttendanceReportSummary, LeaveBalance } from '../types';
+import type { AttendanceReportSummary } from '../types';
 import { formatDate, formatTime } from '../utils/date';
 import { getErrorMessage } from '../utils/error';
+import { buildLeaveBalanceDisplayItems } from '../utils/leaveBalance';
 
 interface MetricCardProps {
   title: string;
@@ -31,9 +32,6 @@ const MetricCard = ({ title, value, subtitle }: MetricCardProps) => (
     {subtitle ? <p className="mt-1 text-sm text-slate-500">{subtitle}</p> : null}
   </div>
 );
-
-const normalizeLeaveLabel = (value: string | null | undefined) =>
-  (value ?? '').trim().toLowerCase();
 
 const AttendanceSummarySection = ({
   title,
@@ -154,53 +152,22 @@ const DashboardPage = () => {
   const dashboard = dashboardQuery.data;
   const employeeLeaveTypes = leaveTypesQuery.data ?? [];
   const employeeLeaveBalances = leaveBalanceQuery.data ?? [];
-  const mergedLeaveBalances = employeeLeaveTypes.reduce<LeaveBalance[]>((acc, leaveType) => {
-    const matchingBalance =
-      employeeLeaveBalances.find(
-        (balance) =>
-          balance.leaveTypeId === leaveType.id ||
-          normalizeLeaveLabel(balance.leaveTypeName) ===
-            normalizeLeaveLabel(leaveType.name) ||
-          normalizeLeaveLabel(balance.leaveType) === normalizeLeaveLabel(leaveType.name),
-      ) ?? null;
-
-    acc.push({
-      leaveTypeId: leaveType.id,
-      leaveTypeName: leaveType.name,
-      leaveType: leaveType.name,
-      total: matchingBalance?.total ?? 0,
-      used: matchingBalance?.used ?? 0,
-      remaining: matchingBalance?.remaining ?? 0,
-    });
-
-    return acc;
-  }, []);
-
-  employeeLeaveBalances.forEach((balance) => {
-    const balanceKey =
-      balance.leaveTypeId ||
-      normalizeLeaveLabel(balance.leaveTypeName) ||
-      normalizeLeaveLabel(balance.leaveType);
-
-    const alreadyIncluded = mergedLeaveBalances.some((item) => {
-      const itemKey =
-        item.leaveTypeId ||
-        normalizeLeaveLabel(item.leaveTypeName) ||
-        normalizeLeaveLabel(item.leaveType);
-
-      return itemKey === balanceKey;
-    });
-
-    if (!alreadyIncluded) {
-      mergedLeaveBalances.push(balance);
-    }
+  const leaveBalanceDisplayItems = buildLeaveBalanceDisplayItems({
+    leaveTypes: employeeLeaveTypes,
+    balances: employeeLeaveBalances,
   });
-
-  const leaveSummary = mergedLeaveBalances.reduce(
+  const hasPendingLeaveBalanceState =
+    employeeLeaveTypes.length > 0 &&
+    leaveBalanceDisplayItems.some((balance) => balance.state !== 'ready');
+  const leaveSummary = leaveBalanceDisplayItems.reduce(
     (acc, balance) => {
-      acc.total += balance.total;
-      acc.used += balance.used;
-      acc.remaining += balance.remaining;
+      if (balance.state !== 'ready') {
+        return acc;
+      }
+
+      acc.total += balance.total ?? 0;
+      acc.used += balance.used ?? 0;
+      acc.remaining += balance.remaining ?? 0;
       return acc;
     },
     { total: 0, used: 0, remaining: 0 },
@@ -260,7 +227,9 @@ const DashboardPage = () => {
               value={
                 dashboardQuery.isLoading || leaveTypesQuery.isLoading || leaveBalanceQuery.isLoading
                   ? '...'
-                  : leaveSummary.total
+                  : hasPendingLeaveBalanceState
+                    ? '--'
+                    : leaveSummary.total
               }
             />
             <MetricCard
@@ -268,7 +237,9 @@ const DashboardPage = () => {
               value={
                 dashboardQuery.isLoading || leaveTypesQuery.isLoading || leaveBalanceQuery.isLoading
                   ? '...'
-                  : leaveSummary.used
+                  : hasPendingLeaveBalanceState
+                    ? '--'
+                    : leaveSummary.used
               }
             />
             <MetricCard
@@ -276,34 +247,52 @@ const DashboardPage = () => {
               value={
                 dashboardQuery.isLoading || leaveTypesQuery.isLoading || leaveBalanceQuery.isLoading
                   ? '...'
-                  : leaveSummary.remaining
+                  : hasPendingLeaveBalanceState
+                    ? '--'
+                    : leaveSummary.remaining
               }
             />
           </div>
 
-          {!leaveTypesQuery.isLoading && !leaveBalanceQuery.isLoading && mergedLeaveBalances.length ? (
+          {!leaveTypesQuery.isLoading && !leaveBalanceQuery.isLoading && hasPendingLeaveBalanceState ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-700">
+              Leave balance not initialized yet.
+            </div>
+          ) : null}
+
+          {!leaveTypesQuery.isLoading &&
+          !leaveBalanceQuery.isLoading &&
+          leaveBalanceDisplayItems.length ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h3 className="text-lg font-semibold text-slate-900">Leave Balance by Type</h3>
               <div className="mt-4 grid gap-3 md:grid-cols-3">
-                {mergedLeaveBalances.map((balance) => {
-                  const key =
-                    balance.leaveTypeId ||
-                    balance.leaveTypeName ||
-                    balance.leaveType ||
-                    `dashboard-balance-${balance.total}-${balance.used}-${balance.remaining}`;
-                  const label = balance.leaveTypeName || balance.leaveType || 'Leave Type';
-
+                {leaveBalanceDisplayItems.map((balance) => {
                   return (
                     <div
-                      key={key}
+                      key={balance.key}
                       className="rounded-xl border border-slate-200 bg-slate-50 p-4"
                     >
-                      <p className="text-sm font-semibold text-slate-900">{label}</p>
-                      <p className="mt-2 text-xs text-slate-600">Total: {balance.total}</p>
-                      <p className="text-xs text-slate-600">Used: {balance.used}</p>
-                      <p className="text-xs font-semibold text-emerald-700">
-                        Remaining: {balance.remaining}
-                      </p>
+                      <p className="text-sm font-semibold text-slate-900">{balance.label}</p>
+                      {balance.state === 'not_initialized' ? (
+                        <p className="mt-2 text-xs font-medium text-amber-700">
+                          Leave balance not initialized yet.
+                        </p>
+                      ) : (
+                        <>
+                          <p className="mt-2 text-xs text-slate-600">
+                            Total: {balance.total ?? '--'}
+                          </p>
+                          <p className="text-xs text-slate-600">Used: {balance.used ?? '--'}</p>
+                          <p className="text-xs font-semibold text-emerald-700">
+                            Remaining: {balance.remaining ?? '--'}
+                          </p>
+                          {balance.state === 'partial' ? (
+                            <p className="mt-2 text-xs font-medium text-amber-700">
+                              Leave balance details are still loading.
+                            </p>
+                          ) : null}
+                        </>
+                      )}
                     </div>
                   );
                 })}

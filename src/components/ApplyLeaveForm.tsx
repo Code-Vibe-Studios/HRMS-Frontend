@@ -12,6 +12,7 @@ import type {
   User,
 } from '../types';
 import { getInclusiveDayCount } from '../utils/date';
+import { hasCompleteLeaveBalance } from '../utils/leaveBalance';
 
 const applyLeaveSchema = z
   .object({
@@ -120,8 +121,15 @@ const ApplyLeaveForm = ({
     ) ?? null;
 
   const requestedDays = getInclusiveDayCount(fromDate, toDate);
+  const hasCompleteSelectedBalance = hasCompleteLeaveBalance(selectedBalance);
+  const selectedRemainingBalance = hasCompleteSelectedBalance ? selectedBalance.remaining : null;
   const hasInsufficientBalance = Boolean(
-    selectedLeaveType && selectedBalance && requestedDays > selectedBalance.remaining,
+    selectedLeaveType &&
+      selectedRemainingBalance !== null &&
+      requestedDays > selectedRemainingBalance,
+  );
+  const hasPendingBalanceDetails = Boolean(
+    selectedLeaveType && selectedBalance && !hasCompleteSelectedBalance && !isMetaLoading,
   );
   const hasMissingBalanceConfig = Boolean(
     selectedLeaveType && !selectedBalance && !isMetaLoading,
@@ -134,6 +142,7 @@ const ApplyLeaveForm = ({
     hasNoLeaveTypes ||
     !selectedLeaveTypeId ||
     hasInsufficientBalance ||
+    hasPendingBalanceDetails ||
     hasMissingBalanceConfig ||
     !assignedToUserId ||
     isAssigneeSelectionBlocked;
@@ -177,9 +186,9 @@ const ApplyLeaveForm = ({
           {errors.leaveTypeId ? (
             <p className="mt-1 text-xs text-rose-600">{errors.leaveTypeId.message}</p>
           ) : null}
-          {selectedBalance ? (
+          {selectedBalance && hasCompleteSelectedBalance ? (
             <p className="mt-1 text-xs text-slate-500">
-              Remaining for {selectedLeaveType?.name}: {selectedBalance.remaining} day(s)
+              Remaining for {selectedLeaveType?.name}: {selectedRemainingBalance} day(s)
             </p>
           ) : null}
         </div>
@@ -259,6 +268,12 @@ const ApplyLeaveForm = ({
         {hasMissingBalanceConfig ? (
           <p className="md:col-span-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
             Leave balance is not configured for {selectedLeaveType?.name} yet.
+          </p>
+        ) : null}
+
+        {hasPendingBalanceDetails ? (
+          <p className="md:col-span-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
+            Leave balance details for {selectedLeaveType?.name} are still loading.
           </p>
         ) : null}
 
