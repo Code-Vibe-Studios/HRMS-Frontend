@@ -21,16 +21,12 @@ import { getHrUsers, getUsers } from '../services/userService';
 import type {
   ApplyLeavePayload,
   CreateLeaveTypePayload,
-  LeaveBalance as LeaveBalanceItem,
   LeaveRequest,
   UpdateLeaveStatusPayload,
   UpdateLeaveTypePayload,
 } from '../types';
 import { formatDate } from '../utils/date';
 import { getErrorMessage } from '../utils/error';
-
-const normalizeLeaveLabel = (value: string | null | undefined) =>
-  (value ?? '').trim().toLowerCase();
 
 const LeavesPage = () => {
   const queryClient = useQueryClient();
@@ -197,46 +193,6 @@ const LeavesPage = () => {
   }, new Map());
 
   const leaveTypeMap = new Map(allLeaveTypes.map((leaveType) => [leaveType.id, leaveType.name]));
-  const mergedLeaveBalances = activeLeaveTypes.reduce<LeaveBalanceItem[]>((acc, leaveType) => {
-    const matchingBalance =
-      leaveBalances.find(
-        (balance) =>
-          balance.leaveTypeId === leaveType.id ||
-          normalizeLeaveLabel(balance.leaveTypeName) ===
-            normalizeLeaveLabel(leaveType.name) ||
-          normalizeLeaveLabel(balance.leaveType) === normalizeLeaveLabel(leaveType.name),
-      ) ?? null;
-
-    acc.push({
-      leaveTypeId: leaveType.id,
-      leaveTypeName: leaveType.name,
-      leaveType: leaveType.name,
-      total: matchingBalance?.total ?? 0,
-      used: matchingBalance?.used ?? 0,
-      remaining: matchingBalance?.remaining ?? 0,
-    });
-
-    return acc;
-  }, []);
-
-  leaveBalances.forEach((balance) => {
-    const balanceKey =
-      balance.leaveTypeId ||
-      normalizeLeaveLabel(balance.leaveTypeName) ||
-      normalizeLeaveLabel(balance.leaveType);
-
-    const alreadyIncluded = mergedLeaveBalances.some((item) => {
-      const itemKey =
-        item.leaveTypeId ||
-        normalizeLeaveLabel(item.leaveTypeName) ||
-        normalizeLeaveLabel(item.leaveType);
-      return itemKey === balanceKey;
-    });
-
-    if (!alreadyIncluded) {
-      mergedLeaveBalances.push(balance);
-    }
-  });
 
   let visibleLeaves: LeaveRequest[] = [];
   if (role && userId) {
@@ -319,14 +275,18 @@ const LeavesPage = () => {
       ) : null}
 
       {canViewBalance ? (
-        <LeaveBalance balances={mergedLeaveBalances} isLoading={balanceQuery.isLoading} />
+        <LeaveBalance
+          balances={leaveBalances}
+          leaveTypes={activeLeaveTypes}
+          isLoading={balanceQuery.isLoading}
+        />
       ) : null}
 
       {canApplyLeave ? (
         <ApplyLeaveForm
           role={role!}
           leaveTypes={activeLeaveTypes}
-          balances={mergedLeaveBalances}
+          balances={leaveBalances}
           assignableUsers={assignableUsers}
           isMetaLoading={
             leaveTypesQuery.isLoading ||
