@@ -185,7 +185,7 @@ const LoginPage = () => {
 
           <label className="flex items-center gap-2 text-sm text-slate-600">
             <input type="checkbox" className="h-4 w-4" {...register('isSuperAdmin')} />
-            Login as SUPER_ADMIN (tenant code optional)
+            Login as MOUNISH.
           </label>
 
           {errors.root?.message ? (
