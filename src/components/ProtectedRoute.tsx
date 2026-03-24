@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 
 import { hasValidSession, useAuthStore } from '../auth/authStore';
+import { getDefaultRouteForRole } from '../utils/role';
 
 interface ProtectedRouteProps {
   children?: ReactNode;
@@ -11,6 +12,8 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
   const location = useLocation();
   const hasHydrated = useAuthStore((state) => state.hasHydrated);
   const isAuthenticated = useAuthStore(hasValidSession);
+  const role = useAuthStore((state) => state.role);
+  const mustChangePassword = useAuthStore((state) => state.mustChangePassword);
 
   if (!hasHydrated) {
     return (
@@ -22,6 +25,14 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (mustChangePassword && location.pathname !== '/reset-password') {
+    return <Navigate to="/reset-password" replace />;
+  }
+
+  if (!mustChangePassword && location.pathname === '/reset-password') {
+    return <Navigate to={getDefaultRouteForRole(role)} replace />;
   }
 
   if (children) {

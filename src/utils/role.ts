@@ -2,10 +2,10 @@ import type { Role } from '../types';
 
 export const getDefaultRouteForRole = (role: Role | null | undefined) => {
   if (role === 'SUPER_ADMIN') {
-    return '/tenants';
+    return '/super-admin/dashboard';
   }
 
-  return '/leaves';
+  return '/dashboard';
 };
 
 export const isAllowedRole = (

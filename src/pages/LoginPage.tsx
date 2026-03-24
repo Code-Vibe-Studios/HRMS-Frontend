@@ -35,6 +35,7 @@ const LoginPage = () => {
   const location = useLocation();
   const token = useAuthStore((state) => state.token);
   const role = useAuthStore((state) => state.role);
+  const mustChangePassword = useAuthStore((state) => state.mustChangePassword);
   const hasHydrated = useAuthStore((state) => state.hasHydrated);
   const setAuth = useAuthStore((state) => state.setAuth);
   const clearAuth = useAuthStore((state) => state.clearAuth);
@@ -65,13 +66,21 @@ const LoginPage = () => {
   const loginMutation = useMutation({
     mutationFn: login,
     onSuccess: (data, variables) => {
+      const requiresPasswordReset = Boolean(data.mustChangePassword ?? data.isFirstLogin);
+
       setAuth({
         ...data,
+        mustChangePassword: requiresPasswordReset,
         tenantCode:
           data.tenantCode ??
           (data.role === 'SUPER_ADMIN' ? null : variables.tenantCode ?? null),
       });
       toast.success('Login successful.');
+
+      if (requiresPasswordReset) {
+        navigate('/reset-password', { replace: true });
+        return;
+      }
 
       const fromPath = (location.state as { from?: { pathname?: string } } | null)
         ?.from?.pathname;
@@ -112,7 +121,12 @@ const LoginPage = () => {
   }
 
   if (isAuthenticated) {
-    return <Navigate to={getDefaultRouteForRole(role)} replace />;
+    return (
+      <Navigate
+        to={mustChangePassword ? '/reset-password' : getDefaultRouteForRole(role)}
+        replace
+      />
+    );
   }
 
   return (

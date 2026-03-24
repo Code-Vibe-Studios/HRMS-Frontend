@@ -10,7 +10,7 @@ export const useAuth = () =>
     databaseName: state.databaseName,
     email: state.email,
     designation: state.designation,
-    isFirstLogin: state.isFirstLogin,
+    mustChangePassword: state.mustChangePassword,
     hasHydrated: state.hasHydrated,
     isAuthenticated: hasValidSession(state),
     logout: state.clearAuth,

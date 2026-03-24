@@ -13,11 +13,11 @@ interface AuthStore {
   databaseName: string | null;
   email: string | null;
   designation: string | null;
-  isFirstLogin: boolean;
+  mustChangePassword: boolean;
   hasHydrated: boolean;
   setHasHydrated: (value: boolean) => void;
   setAuth: (auth: LoginResponse) => void;
-  setFirstLoginComplete: () => void;
+  setPasswordResetComplete: () => void;
   setProfileDetails: (payload: {
     email: string;
     designation: string;
@@ -35,7 +35,7 @@ const initialState = {
   databaseName: null,
   email: null,
   designation: null,
-  isFirstLogin: false,
+  mustChangePassword: false,
   hasHydrated: false,
 };
 
@@ -51,11 +51,11 @@ export const useAuthStore = create<AuthStore>()(
           role: auth.role,
           tenantCode: auth.tenantCode ?? null,
           databaseName: auth.databaseName ?? null,
-          isFirstLogin: Boolean(auth.isFirstLogin),
+          mustChangePassword: Boolean(auth.mustChangePassword ?? auth.isFirstLogin),
           email: auth.email ?? null,
           designation: auth.designation ?? null,
         }),
-      setFirstLoginComplete: () => set({ isFirstLogin: false }),
+      setPasswordResetComplete: () => set({ mustChangePassword: false }),
       setProfileDetails: (payload) =>
         set({
           email: payload.email,
@@ -80,7 +80,7 @@ export const useAuthStore = create<AuthStore>()(
         databaseName: state.databaseName,
         email: state.email,
         designation: state.designation,
-        isFirstLogin: state.isFirstLogin,
+        mustChangePassword: state.mustChangePassword,
       }),
       onRehydrateStorage: () => (state, error) => {
         if (error) {

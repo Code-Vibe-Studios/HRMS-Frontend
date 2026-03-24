@@ -1,0 +1,141 @@
+name: Frontend Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-deploy-main
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    name: Build and Deploy Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      NODE_VERSION: "18"
+      DEPLOY_PATH: /var/www/hrms
+      TEMP_DEPLOY_PATH: /tmp/hrms-frontend-dist
+      FRONTEND_HOST: ${{ secrets.FRONTEND_HOST }}
+      FRONTEND_USER: ${{ secrets.FRONTEND_USER }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Validate deployment configuration
+        env:
+          FRONTEND_SSH_KEY: ${{ secrets.FRONTEND_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          [[ -n "${FRONTEND_HOST}" ]]
+          [[ -n "${FRONTEND_USER}" ]]
+          [[ -n "${FRONTEND_SSH_KEY}" ]]
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build application
+        run: npm run build
+
+      - name: Configure SSH
+        env:
+          FRONTEND_SSH_KEY: ${{ secrets.FRONTEND_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${FRONTEND_SSH_KEY}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H -T 15 "${FRONTEND_HOST}" >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload build output
+        run: |
+          set -euo pipefail
+          test -d dist
+          rsync -az --delete \
+            --rsync-path="mkdir -p '${TEMP_DEPLOY_PATH}' && rsync" \
+            -e "ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+            dist/ "${FRONTEND_USER}@${FRONTEND_HOST}:${TEMP_DEPLOY_PATH}/"
+
+      - name: Deploy on VPS
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "${FRONTEND_USER}@${FRONTEND_HOST}" \
+            "DEPLOY_PATH='${DEPLOY_PATH}' TEMP_DEPLOY_PATH='${TEMP_DEPLOY_PATH}' bash -se" <<'EOF'
+          set -euo pipefail
+          [[ -n "${DEPLOY_PATH}" && "${DEPLOY_PATH}" != "/" ]]
+          [[ -d "${TEMP_DEPLOY_PATH}" ]]
+
+          DEPLOY_ROOT="$(dirname "${DEPLOY_PATH}")"
+          RELEASES_DIR="${DEPLOY_ROOT}/releases"
+          RELEASE_NAME="hrms_$(date -u +%Y%m%d%H%M%S)"
+          RELEASE_PATH="${RELEASES_DIR}/${RELEASE_NAME}"
+          NEXT_LINK="${DEPLOY_PATH}.next"
+          RELEASE_ACTIVATED=0
+
+          cleanup() {
+            if [[ "${RELEASE_ACTIVATED}" -eq 0 ]] && sudo test -d "${RELEASE_PATH}"; then
+              echo "Removing incomplete release: ${RELEASE_PATH}"
+              sudo rm -rf -- "${RELEASE_PATH}"
+            fi
+
+            if sudo test -e "${TEMP_DEPLOY_PATH}"; then
+              echo "Cleaning temporary upload directory: ${TEMP_DEPLOY_PATH}"
+              sudo rm -rf -- "${TEMP_DEPLOY_PATH}"
+            fi
+          }
+          trap cleanup EXIT
+
+          if sudo test -e "${DEPLOY_PATH}" && ! sudo test -L "${DEPLOY_PATH}"; then
+            echo "Deployment path must be a symlink or absent for atomic deploys: ${DEPLOY_PATH}" >&2
+            exit 1
+          fi
+
+          echo "New release path: ${RELEASE_PATH}"
+          sudo install -d -m 755 "${DEPLOY_ROOT}"
+          sudo install -d -o www-data -g www-data -m 755 "${RELEASES_DIR}"
+          sudo install -d -o www-data -g www-data -m 755 "${RELEASE_PATH}"
+
+          sudo rsync -a --delete "${TEMP_DEPLOY_PATH}/" "${RELEASE_PATH}/"
+          sudo chown -R www-data:www-data "${RELEASE_PATH}"
+          sudo find "${RELEASE_PATH}" -type d -exec chmod 755 {} +
+          sudo find "${RELEASE_PATH}" -type f -exec chmod 644 {} +
+          sudo test -d "${RELEASE_PATH}"
+
+          echo "Symlink switch: ${DEPLOY_PATH} -> ${RELEASE_PATH}"
+          sudo rm -f -- "${NEXT_LINK}"
+          sudo ln -s "${RELEASE_PATH}" "${NEXT_LINK}"
+          sudo mv -Tf "${NEXT_LINK}" "${DEPLOY_PATH}"
+          RELEASE_ACTIVATED=1
+
+          echo "Reloading nginx"
+          sudo systemctl reload nginx
+
+          echo "Cleanup old releases"
+          mapfile -t OLD_RELEASES < <(
+            sudo find "${RELEASES_DIR}" -mindepth 1 -maxdepth 1 -type d -name 'hrms_*' -printf '%f\n' \
+              | sort -r \
+              | tail -n +4
+          )
+
+          for OLD_RELEASE in "${OLD_RELEASES[@]}"; do
+            echo "Removing old release: ${RELEASES_DIR}/${OLD_RELEASE}"
+            sudo rm -rf -- "${RELEASES_DIR}/${OLD_RELEASE}"
+          done
+          EOF

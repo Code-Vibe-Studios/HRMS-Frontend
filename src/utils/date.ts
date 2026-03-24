@@ -1,7 +1,46 @@
-export const formatDate = (value: string) => {
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_ONLY_PATTERN = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
+
+const parseDateValue = (value: string) => {
+  if (DATE_ONLY_PATTERN.test(value)) {
+    const [year, month, day] = value.split('-').map(Number);
+    return new Date(year, month - 1, day);
+  }
+
   const parsed = new Date(value);
 
   if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+
+  return parsed;
+};
+
+const parseTimeValue = (value: string) => {
+  const timeMatch = TIME_ONLY_PATTERN.exec(value);
+
+  if (timeMatch) {
+    const [, hours, minutes, seconds = '0'] = timeMatch;
+    const parsed = new Date();
+    parsed.setHours(Number(hours), Number(minutes), Number(seconds), 0);
+    return parsed;
+  }
+
+  return parseDateValue(value);
+};
+
+export const getLocalDateInputValue = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+};
+
+export const formatDate = (value: string) => {
+  const parsed = parseDateValue(value);
+
+  if (!parsed) {
     return value;
   }
 
@@ -10,4 +49,62 @@ export const formatDate = (value: string) => {
     month: 'short',
     day: '2-digit',
   });
+};
+
+export const formatTime = (value: string | null | undefined) => {
+  if (!value) {
+    return '--:--';
+  }
+
+  const parsed = parseTimeValue(value);
+
+  if (!parsed) {
+    return '--:--';
+  }
+
+  return parsed.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
+export const getWorkedHours = (
+  clockIn: string | null | undefined,
+  clockOut: string | null | undefined,
+) => {
+  if (!clockIn || !clockOut) {
+    return null;
+  }
+
+  const parsedClockIn = parseTimeValue(clockIn);
+  const parsedClockOut = parseTimeValue(clockOut);
+
+  if (!parsedClockIn || !parsedClockOut) {
+    return null;
+  }
+
+  const inTime = parsedClockIn.getTime();
+  const outTime = parsedClockOut.getTime();
+
+  if (Number.isNaN(inTime) || Number.isNaN(outTime) || outTime <= inTime) {
+    return null;
+  }
+
+  const diffHours = (outTime - inTime) / (1000 * 60 * 60);
+  return Number(diffHours.toFixed(2));
+};
+
+export const getInclusiveDayCount = (fromDate: string, toDate: string) => {
+  const from = parseDateValue(fromDate);
+  const to = parseDateValue(toDate);
+
+  if (!from || !to || to < from) {
+    return 0;
+  }
+
+  const normalizedFrom = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  const normalizedTo = new Date(to.getFullYear(), to.getMonth(), to.getDate());
+  const diffMs = normalizedTo.getTime() - normalizedFrom.getTime();
+
+  return Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1;
 };

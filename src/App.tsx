@@ -4,9 +4,13 @@ import { hasValidSession, useAuthStore } from './auth/authStore';
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import RoleGuard from './components/RoleGuard';
+import AttendancePage from './pages/AttendancePage';
+import DashboardPage from './pages/DashboardPage';
 import LeavesPage from './pages/LeavesPage';
 import LoginPage from './pages/LoginPage';
 import ProfilePage from './pages/ProfilePage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
+import SuperAdminDashboardPage from './pages/SuperAdminDashboardPage';
 import TenantPage from './pages/TenantPage';
 import UsersPage from './pages/UsersPage';
 import { getDefaultRouteForRole } from './utils/role';
@@ -15,24 +19,36 @@ const HomeRedirect = () => {
   const hasHydrated = useAuthStore((state) => state.hasHydrated);
   const isAuthenticated = useAuthStore(hasValidSession);
   const role = useAuthStore((state) => state.role);
+  const mustChangePassword = useAuthStore((state) => state.mustChangePassword);
 
   if (!hasHydrated) {
     return null;
   }
 
-  return <Navigate to={isAuthenticated ? getDefaultRouteForRole(role) : '/login'} replace />;
+  return (
+    <Navigate
+      to={isAuthenticated ? (mustChangePassword ? '/reset-password' : getDefaultRouteForRole(role)) : '/login'}
+      replace
+    />
+  );
 };
 
 const NotFoundRedirect = () => {
   const hasHydrated = useAuthStore((state) => state.hasHydrated);
   const isAuthenticated = useAuthStore(hasValidSession);
   const role = useAuthStore((state) => state.role);
+  const mustChangePassword = useAuthStore((state) => state.mustChangePassword);
 
   if (!hasHydrated) {
     return null;
   }
 
-  return <Navigate to={isAuthenticated ? getDefaultRouteForRole(role) : '/login'} replace />;
+  return (
+    <Navigate
+      to={isAuthenticated ? (mustChangePassword ? '/reset-password' : getDefaultRouteForRole(role)) : '/login'}
+      replace
+    />
+  );
 };
 
 const App = () => {
@@ -41,6 +57,8 @@ const App = () => {
       <Route path="/login" element={<LoginPage />} />
 
       <Route element={<ProtectedRoute />}>
+        <Route path="reset-password" element={<ResetPasswordPage />} />
+
         <Route element={<Layout />}>
           <Route index element={<HomeRedirect />} />
 
@@ -49,6 +67,33 @@ const App = () => {
             element={
               <RoleGuard allowedRoles={['SUPER_ADMIN']}>
                 <TenantPage />
+              </RoleGuard>
+            }
+          />
+
+          <Route
+            path="super-admin/dashboard"
+            element={
+              <RoleGuard allowedRoles={['SUPER_ADMIN']}>
+                <SuperAdminDashboardPage />
+              </RoleGuard>
+            }
+          />
+
+          <Route
+            path="dashboard"
+            element={
+              <RoleGuard allowedRoles={['ADMIN', 'HR', 'EMPLOYEE']}>
+                <DashboardPage />
+              </RoleGuard>
+            }
+          />
+
+          <Route
+            path="attendance"
+            element={
+              <RoleGuard allowedRoles={['ADMIN', 'HR', 'EMPLOYEE']}>
+                <AttendancePage />
               </RoleGuard>
             }
           />
@@ -63,13 +108,15 @@ const App = () => {
           />
 
           <Route
-            path="leaves"
+            path="leave"
             element={
               <RoleGuard allowedRoles={['ADMIN', 'HR', 'EMPLOYEE']}>
                 <LeavesPage />
               </RoleGuard>
             }
           />
+
+          <Route path="leaves" element={<Navigate to="/leave" replace />} />
 
           <Route
             path="profile"

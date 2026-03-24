@@ -56,13 +56,34 @@ src/
 
 ## Environment
 
-Create a `.env` file in project root:
+Create environment files in project root:
 
 ```bash
+.env
+VITE_API_BASE_URL=http://localhost:8080
+
+.env.development
+VITE_API_BASE_URL=http://localhost:8080
+
+.env.production
 VITE_API_BASE_URL=https://api.hrms.codevibestudios.com
 ```
 
-If omitted, the app defaults to `https://api.hrms.codevibestudios.com`.
+The app fails fast if `VITE_API_BASE_URL` is missing.
+
+### Backend Local DB (for local backend setup)
+
+Database credentials are configured in the **backend service**, not in this frontend app.
+
+Typical Spring datasource settings on backend:
+
+```properties
+spring.datasource.url=jdbc:mysql://localhost:3306/<your_db_name>
+spring.datasource.username=root
+spring.datasource.password=<your_local_password>
+```
+
+Keep real passwords out of committed frontend files (`.env`, `.env.production`).
 
 ## Setup & Run
 
@@ -100,7 +121,7 @@ npm run preview
 - `/login` → public
 - `/tenants` → `SUPER_ADMIN`
 - `/users` → `ADMIN`, `HR`
-- `/leaves` → `ADMIN`, `HR`, `EMPLOYEE`
+- `/leave` → `ADMIN`, `HR`, `EMPLOYEE`
 - `/profile` → all authenticated roles
 
 `ProtectedRoute` enforces authentication. `RoleGuard` enforces role authorization.
@@ -115,7 +136,7 @@ npm run preview
 - Stores auth payload in global state
 - Redirect rules:
   - `SUPER_ADMIN` → `/tenants`
-  - Others → `/leaves`
+  - Others → `/dashboard`
 
 ### First Login Password Change
 
@@ -129,6 +150,7 @@ npm run preview
 - Displays business user ID (e.g., `ACME-0001`)
 - Hides UUID exposure in UI
 - Create user via modal: `POST /users`
+  - Supports optional `joiningDate`
 - Edit user via modal: `PUT /users/{id}`
 - Edit permission is ADMIN-only (HR cannot edit)
 
@@ -144,13 +166,22 @@ npm run preview
 
 ### Leaves (ADMIN/HR/EMPLOYEE)
 
+- Route: `/leave`
+- Legacy `/leaves` URLs redirect to `/leave`
+- ADMIN can configure leave types from `GET /leave-types`, `POST /leave-types`, and
+  `PUT /leave-types/{id}`
+- HR and EMPLOYEE see only leave balance cards from `GET /leave-balance/me`
 - Apply leave form:
   - `fromDate`
   - `toDate`
+  - `leaveTypeId`
   - `assignedToUserId`
 - Calls `POST /leaves`
+- Leave policy APIs:
+  - `GET /leave-types`
+  - `GET /leave-balance/me`
 - Apply rules in UI:
-  - `EMPLOYEE` can assign only to `HR`
+  - `EMPLOYEE` enters HR approver user ID
   - `HR` can assign only to `ADMIN`
   - self-assignment is blocked
 - `ADMIN` can review leaves but cannot apply leave

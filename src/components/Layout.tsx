@@ -1,7 +1,6 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '../auth/authStore';
-import FirstLoginPasswordModal from './FirstLoginPasswordModal';
 import type { Role } from '../types';
 
 interface NavItem {
@@ -11,11 +10,22 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
+  { label: 'Dashboard', to: '/dashboard', roles: ['ADMIN', 'HR', 'EMPLOYEE'] },
+  {
+    label: 'Attendance',
+    to: '/attendance',
+    roles: ['ADMIN', 'HR', 'EMPLOYEE'],
+  },
+  {
+    label: 'Super Admin',
+    to: '/super-admin/dashboard',
+    roles: ['SUPER_ADMIN'],
+  },
   { label: 'Tenants', to: '/tenants', roles: ['SUPER_ADMIN'] },
   { label: 'Users', to: '/users', roles: ['ADMIN', 'HR'] },
   {
     label: 'Leaves',
-    to: '/leaves',
+    to: '/leave',
     roles: ['ADMIN', 'HR', 'EMPLOYEE'],
   },
   {
@@ -30,7 +40,6 @@ const Layout = () => {
   const role = useAuthStore((state) => state.role);
   const tenantCode = useAuthStore((state) => state.tenantCode);
   const databaseName = useAuthStore((state) => state.databaseName);
-  const isFirstLogin = useAuthStore((state) => state.isFirstLogin);
   const logout = useAuthStore((state) => state.clearAuth);
 
   const accessibleItems = navItems.filter(
@@ -38,10 +47,6 @@ const Layout = () => {
   );
 
   const onLogout = () => {
-    if (isFirstLogin) {
-      return;
-    }
-
     logout();
     navigate('/login', { replace: true });
   };
@@ -62,18 +67,9 @@ const Layout = () => {
             {databaseName ? (
               <p className="text-xs text-slate-500">DB: {databaseName}</p>
             ) : null}
-            {isFirstLogin ? (
-              <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">
-                Password change required before continuing.
-              </p>
-            ) : null}
           </div>
 
-          <nav
-            className={`mt-6 flex gap-2 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0 ${
-              isFirstLogin ? 'pointer-events-none opacity-60' : ''
-            }`}
-          >
+          <nav className="mt-6 flex gap-2 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
             {accessibleItems.map((item) => (
               <NavLink
                 key={item.to}
@@ -94,8 +90,7 @@ const Layout = () => {
           <button
             type="button"
             onClick={onLogout}
-            disabled={isFirstLogin}
-            className="mt-6 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-6 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
           >
             Logout
           </button>
@@ -105,8 +100,6 @@ const Layout = () => {
           <Outlet />
         </main>
       </div>
-
-      <FirstLoginPasswordModal />
     </div>
   );
 };

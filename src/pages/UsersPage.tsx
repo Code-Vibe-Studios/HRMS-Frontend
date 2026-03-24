@@ -8,8 +8,14 @@ import { z } from 'zod';
 import { useAuthStore } from '../auth/authStore';
 import Modal from '../components/Modal';
 import Table from '../components/Table';
-import { createUser, getUsers, updateUser } from '../services/userService';
+import {
+  createUser,
+  expireUserPassword,
+  getUsers,
+  updateUser,
+} from '../services/userService';
 import type { CreateUserPayload, Role, UpdateUserPayload, User } from '../types';
+import { formatDate } from '../utils/date';
 import { getErrorMessage } from '../utils/error';
 import { canEditUserRole, getManageableRoles } from '../utils/role';
 
@@ -19,6 +25,7 @@ const createUserSchema = z.object({
   email: z.string().email('Enter a valid email address.'),
   password: z.string().min(8, 'Password should be at least 8 characters.'),
   role: formRoleSchema,
+  joiningDate: z.string().optional(),
   designation: z.string().min(2, 'Designation is required.'),
 });
 
@@ -42,6 +49,10 @@ const UsersPage = () => {
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [expiredPasswordState, setExpiredPasswordState] = useState<{
+    userId: string;
+    password: string;
+  } | null>(null);
 
   const usersQuery = useQuery({
     queryKey: ['users'],
@@ -60,6 +71,7 @@ const UsersPage = () => {
       email: '',
       password: '',
       role: 'EMPLOYEE',
+      joiningDate: '',
       designation: '',
     },
   });
@@ -103,6 +115,24 @@ const UsersPage = () => {
     },
   });
 
+  const expirePasswordMutation = useMutation({
+    mutationFn: (id: string) => expireUserPassword(id),
+    onSuccess: (data, id) => {
+      const password =
+        data.temporaryPassword ?? data.password ?? data.resetPassword ?? 'password';
+
+      toast.success('Password expired successfully.');
+      setExpiredPasswordState({
+        userId: id,
+        password,
+      });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error));
+    },
+  });
+
   const onCreateUser = (values: CreateUserFormValues) => {
     if (currentRole === 'HR' && values.role !== 'EMPLOYEE') {
       createForm.setError('role', {
@@ -111,7 +141,10 @@ const UsersPage = () => {
       return;
     }
 
-    createMutation.mutate(values);
+    createMutation.mutate({
+      ...values,
+      joiningDate: values.joiningDate?.trim() ? values.joiningDate : undefined,
+    });
   };
 
   const onEditUser = (values: EditUserFormValues) => {
@@ -144,6 +177,20 @@ const UsersPage = () => {
       role: user.role,
       designation: user.designation,
     });
+  };
+
+  const handleExpirePassword = (user: User) => {
+    if (!canEditUsers) {
+      return;
+    }
+
+    const targetId = getUserApiIdentifier(user);
+    if (!targetId) {
+      toast.error('Unable to identify selected user.');
+      return;
+    }
+
+    expirePasswordMutation.mutate(targetId);
   };
 
   return (
@@ -207,17 +254,38 @@ const UsersPage = () => {
               render: (user) => user.designation,
             },
             {
+              key: 'joiningDate',
+              header: 'Joining Date',
+              render: (user) => (user.joiningDate ? formatDate(user.joiningDate) : '--'),
+            },
+            {
               key: 'actions',
               header: 'Actions',
               render: (user) =>
                 canEditUsers && user.role !== 'SUPER_ADMIN' ? (
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(user)}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                  >
-                    Edit
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(user)}
+                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleExpirePassword(user)}
+                      disabled={
+                        expirePasswordMutation.isPending &&
+                        expirePasswordMutation.variables === user.id
+                      }
+                      className="rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-70"
+                    >
+                      {expirePasswordMutation.isPending &&
+                      expirePasswordMutation.variables === user.id
+                        ? 'Expiring...'
+                        : 'Expire Password'}
+                    </button>
+                  </div>
                 ) : (
                   <span className="text-xs text-slate-400">Not allowed</span>
                 ),
@@ -274,6 +342,25 @@ const UsersPage = () => {
             {createForm.formState.errors.role ? (
               <p className="mt-1 text-xs text-rose-600">
                 {createForm.formState.errors.role.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <label
+              className="mb-1 block text-sm font-medium text-slate-700"
+              htmlFor="create-joiningDate"
+            >
+              Joining Date (Optional)
+            </label>
+            <input
+              id="create-joiningDate"
+              type="date"
+              {...createForm.register('joiningDate')}
+            />
+            {createForm.formState.errors.joiningDate ? (
+              <p className="mt-1 text-xs text-rose-600">
+                {createForm.formState.errors.joiningDate.message}
               </p>
             ) : null}
           </div>
@@ -388,6 +475,31 @@ const UsersPage = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        title="Password Expired"
+        isOpen={Boolean(expiredPasswordState)}
+        onClose={() => setExpiredPasswordState(null)}
+      >
+        <div className="space-y-3 text-sm text-slate-700">
+          <p>
+            Password for <span className="font-semibold">{expiredPasswordState?.userId}</span> has
+            been reset.
+          </p>
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
+            Password has been reset to:{' '}
+            <span className="font-semibold">{expiredPasswordState?.password}</span>
+          </p>
+          <p>User must change it on next login.</p>
+          <button
+            type="button"
+            onClick={() => setExpiredPasswordState(null)}
+            className="w-full rounded-lg bg-teal-600 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-700"
+          >
+            Close
+          </button>
+        </div>
       </Modal>
     </section>
   );
