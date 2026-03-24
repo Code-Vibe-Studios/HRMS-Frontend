@@ -21,7 +21,7 @@ jobs:
       run:
         shell: bash
     env:
-      NODE_VERSION: "18"
+      NODE_VERSION: "20"
       DEPLOY_PATH: /var/www/hrms
       TEMP_DEPLOY_PATH: /tmp/hrms-frontend-dist
       FRONTEND_HOST: ${{ secrets.FRONTEND_HOST }}
