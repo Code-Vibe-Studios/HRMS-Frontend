@@ -86,10 +86,19 @@ jobs:
           RELEASES_DIR="${DEPLOY_ROOT}/releases"
           RELEASE_NAME="hrms_$(date -u +%Y%m%d%H%M%S)"
           RELEASE_PATH="${RELEASES_DIR}/${RELEASE_NAME}"
+          LEGACY_RELEASE_PATH="${RELEASES_DIR}/hrms_00000000000000_legacy"
           NEXT_LINK="${DEPLOY_PATH}.next"
           RELEASE_ACTIVATED=0
+          BOOTSTRAP_MOVED=0
 
           cleanup() {
+            sudo rm -f -- "${NEXT_LINK}"
+
+            if [[ "${RELEASE_ACTIVATED}" -eq 0 ]] && [[ "${BOOTSTRAP_MOVED}" -eq 1 ]] && sudo test -d "${LEGACY_RELEASE_PATH}" && ! sudo test -e "${DEPLOY_PATH}"; then
+              echo "Restoring original live directory: ${DEPLOY_PATH}"
+              sudo mv "${LEGACY_RELEASE_PATH}" "${DEPLOY_PATH}"
+            fi
+
             if [[ "${RELEASE_ACTIVATED}" -eq 0 ]] && sudo test -d "${RELEASE_PATH}"; then
               echo "Removing incomplete release: ${RELEASE_PATH}"
               sudo rm -rf -- "${RELEASE_PATH}"
@@ -102,8 +111,8 @@ jobs:
           }
           trap cleanup EXIT
 
-          if sudo test -e "${DEPLOY_PATH}" && ! sudo test -L "${DEPLOY_PATH}"; then
-            echo "Deployment path must be a symlink or absent for atomic deploys: ${DEPLOY_PATH}" >&2
+          if sudo test -e "${DEPLOY_PATH}" && ! sudo test -L "${DEPLOY_PATH}" && ! sudo test -d "${DEPLOY_PATH}"; then
+            echo "Deployment path must be a directory, a symlink, or absent: ${DEPLOY_PATH}" >&2
             exit 1
           fi
 
@@ -121,6 +130,18 @@ jobs:
           echo "Symlink switch: ${DEPLOY_PATH} -> ${RELEASE_PATH}"
           sudo rm -f -- "${NEXT_LINK}"
           sudo ln -s "${RELEASE_PATH}" "${NEXT_LINK}"
+
+          if sudo test -d "${DEPLOY_PATH}" && ! sudo test -L "${DEPLOY_PATH}"; then
+            if sudo test -e "${LEGACY_RELEASE_PATH}"; then
+              echo "Bootstrap release already exists: ${LEGACY_RELEASE_PATH}" >&2
+              exit 1
+            fi
+
+            echo "Bootstrap migration: ${DEPLOY_PATH} -> ${LEGACY_RELEASE_PATH}"
+            sudo mv "${DEPLOY_PATH}" "${LEGACY_RELEASE_PATH}"
+            BOOTSTRAP_MOVED=1
+          fi
+
           sudo mv -Tf "${NEXT_LINK}" "${DEPLOY_PATH}"
           RELEASE_ACTIVATED=1
 
