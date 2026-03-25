@@ -53,6 +53,11 @@ export const recalculateLeaveBalances = async () => {
   return data;
 };
 
+export const fixLeaveBalances = async () => {
+  const { data } = await api.post<{ message: string }>('/admin/fix-leave-balances');
+  return data;
+};
+
 export const updateLeaveStatus = async (
   id: string,
   payload: UpdateLeaveStatusPayload,
