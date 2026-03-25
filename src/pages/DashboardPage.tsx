@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 
 import { useAuthStore } from '../auth/authStore';
 import Table from '../components/Table';
 import { getMyMonthlyAttendance } from '../services/attendanceService';
 import { getDashboard } from '../services/dashboardService';
-import { getLeaveBalance, getLeaveTypes } from '../services/leaveService';
+import { fixLeaveBalances, getLeaveBalance, getLeaveTypes } from '../services/leaveService';
 import type { AttendanceReportSummary } from '../types';
 import { formatDate, formatTime } from '../utils/date';
 import { getErrorMessage } from '../utils/error';
@@ -99,6 +99,7 @@ const AttendanceSummarySection = ({
 };
 
 const DashboardPage = () => {
+  const queryClient = useQueryClient();
   const role = useAuthStore((state) => state.role);
 
   const dashboardQuery = useQuery({
@@ -149,6 +150,19 @@ const DashboardPage = () => {
     }
   }, [leaveBalanceQuery.error]);
 
+  const fixLeaveBalancesMutation = useMutation({
+    mutationFn: fixLeaveBalances,
+    onSuccess: () => {
+      toast.success('Leave balances updated successfully');
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['leave-balance'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'leave-balance'] });
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error));
+    },
+  });
+
   const dashboard = dashboardQuery.data;
   const employeeLeaveTypes = leaveTypesQuery.data ?? [];
   const employeeLeaveBalances = leaveBalanceQuery.data ?? [];
@@ -184,6 +198,28 @@ const DashboardPage = () => {
 
       {role === 'ADMIN' ? (
         <>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">Leave Balance Maintenance</h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  Trigger the backend fix for incorrect leave balances.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => fixLeaveBalancesMutation.mutate()}
+                disabled={fixLeaveBalancesMutation.isPending}
+                className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {fixLeaveBalancesMutation.isPending
+                  ? 'Fixing Leave Balances...'
+                  : 'Fix Leave Balances'}
+              </button>
+            </div>
+          </div>
+
           {dashboardQuery.isLoading ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-sm">
               Loading dashboard...
