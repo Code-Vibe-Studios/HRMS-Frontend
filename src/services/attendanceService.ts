@@ -25,6 +25,9 @@ type AttendanceReportApiResponse = {
   absent?: number;
   absentCount?: number;
   totalAbsent?: number;
+  total?: number;
+  totalCount?: number;
+  expectedTotal?: number;
   PRESENT?: number;
   HALF_DAY?: number;
   ABSENT?: number;
@@ -43,6 +46,7 @@ const createEmptyAttendanceReport = (): AttendanceReportSummary => ({
   present: 0,
   halfDay: 0,
   absent: 0,
+  total: 0,
 });
 
 const toNumber = (value: unknown) => {
@@ -59,7 +63,7 @@ const toNumber = (value: unknown) => {
 };
 
 const getSummaryTotal = (summary: AttendanceReportSummary) =>
-  summary.present + summary.halfDay + summary.absent;
+  summary.total > 0 ? summary.total : summary.present + summary.halfDay + summary.absent;
 
 const normalizeReportStatus = (value: string) =>
   value
@@ -91,6 +95,7 @@ const readSummaryKeys = (
       'halfdayCount',
     ],
     absent: ['absent', 'absentCount', 'totalAbsent', 'ABSENT', 'absent_count'],
+    total: ['total', 'totalCount', 'expectedTotal', 'TOTAL', 'total_count'],
   };
 
   const summary = createEmptyAttendanceReport();
@@ -152,6 +157,7 @@ const countStatusEntries = (entries: unknown[]): AttendanceReportSummary | null 
       1;
 
     summary[summaryKey] += numericValue;
+    summary.total += numericValue;
     matched = true;
   });
 

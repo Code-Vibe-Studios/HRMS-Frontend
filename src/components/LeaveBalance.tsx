@@ -39,6 +39,11 @@ const LeaveBalance = ({ balances, leaveTypes, isLoading }: LeaveBalanceProps) =>
                     <p className="text-xs font-semibold text-emerald-700">
                       Remaining: {balance.remaining ?? '--'}
                     </p>
+                    {balance.exceedsPolicyLimit ? (
+                      <p className="mt-2 text-xs font-medium text-rose-700">
+                        Exceeds policy limit (LOP may apply)
+                      </p>
+                    ) : null}
                     {balance.state === 'partial' ? (
                       <p className="mt-2 text-xs font-medium text-amber-700">
                         Leave balance details are still loading.

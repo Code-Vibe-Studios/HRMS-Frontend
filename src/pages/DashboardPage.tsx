@@ -39,7 +39,8 @@ const AttendanceSummarySection = ({
   isLoading,
   emptyMessage,
 }: AttendanceSummarySectionProps) => {
-  const total = (summary?.present ?? 0) + (summary?.halfDay ?? 0) + (summary?.absent ?? 0);
+  const total =
+    summary?.total ?? ((summary?.present ?? 0) + (summary?.halfDay ?? 0) + (summary?.absent ?? 0));
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -322,6 +323,11 @@ const DashboardPage = () => {
                           <p className="text-xs font-semibold text-emerald-700">
                             Remaining: {balance.remaining ?? '--'}
                           </p>
+                          {balance.exceedsPolicyLimit ? (
+                            <p className="mt-2 text-xs font-medium text-rose-700">
+                              Exceeds policy limit (LOP may apply)
+                            </p>
+                          ) : null}
                           {balance.state === 'partial' ? (
                             <p className="mt-2 text-xs font-medium text-amber-700">
                               Leave balance details are still loading.

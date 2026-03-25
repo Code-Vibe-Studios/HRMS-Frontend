@@ -6,8 +6,9 @@ import ProtectedRoute from './components/ProtectedRoute';
 import RoleGuard from './components/RoleGuard';
 import AttendancePage from './pages/AttendancePage';
 import DashboardPage from './pages/DashboardPage';
-import LeaveLedgerPage from './pages/LeaveLedgerPage';
 import LeavesPage from './pages/LeavesPage';
+import LeaveLedgerPage from './pages/LeaveLedgerPage';
+import LeavePoliciesPage from './pages/LeavePoliciesPage';
 import LoginPage from './pages/LoginPage';
 import ProfilePage from './pages/ProfilePage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
@@ -104,6 +105,15 @@ const App = () => {
             element={
               <RoleGuard allowedRoles={['ADMIN', 'HR']}>
                 <UsersPage />
+              </RoleGuard>
+            }
+          />
+
+          <Route
+            path="admin/leave-policies"
+            element={
+              <RoleGuard allowedRoles={['ADMIN']}>
+                <LeavePoliciesPage />
               </RoleGuard>
             }
           />
