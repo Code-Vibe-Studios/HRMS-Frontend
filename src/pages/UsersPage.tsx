@@ -57,6 +57,21 @@ const getDeleteUserErrorMessage = (error: unknown) => {
   return getErrorMessage(error);
 };
 
+const logDeleteUserError = (error: unknown) => {
+  if (axios.isAxiosError<ApiErrorResponse>(error)) {
+    console.error('Delete user request failed', {
+      method: error.config?.method,
+      url: error.config?.url,
+      baseURL: error.config?.baseURL,
+      status: error.response?.status,
+      data: error.response?.data,
+    });
+    return;
+  }
+
+  console.error('Delete user request failed', error);
+};
+
 const UsersPage = () => {
   const queryClient = useQueryClient();
   const currentRole = useAuthStore((state) => state.role);
@@ -160,6 +175,7 @@ const UsersPage = () => {
       queryClient.invalidateQueries({ queryKey: ['leave-assignees'] });
     },
     onError: (error) => {
+      logDeleteUserError(error);
       toast.error(getDeleteUserErrorMessage(error));
     },
   });
