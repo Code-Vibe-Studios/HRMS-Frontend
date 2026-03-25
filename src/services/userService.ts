@@ -27,6 +27,11 @@ export const updateUser = async (id: string, payload: UpdateUserPayload) => {
   return data;
 };
 
+export const deleteUser = async (id: string) => {
+  const { data } = await api.delete<{ message: string }>(`/users/${id}`);
+  return data;
+};
+
 export const expireUserPassword = async (id: string) => {
   const { data } = await api.put<PasswordExpiryResponse>(`/users/${id}/expire-password`);
   return data;

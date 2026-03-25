@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
@@ -10,11 +11,12 @@ import Modal from '../components/Modal';
 import Table from '../components/Table';
 import {
   createUser,
+  deleteUser,
   expireUserPassword,
   getUsers,
   updateUser,
 } from '../services/userService';
-import type { CreateUserPayload, Role, UpdateUserPayload, User } from '../types';
+import type { ApiErrorResponse, CreateUserPayload, Role, UpdateUserPayload, User } from '../types';
 import { formatDate } from '../utils/date';
 import { getErrorMessage } from '../utils/error';
 import { canEditUserRole, getManageableRoles } from '../utils/role';
@@ -41,14 +43,30 @@ const roleOptions: Exclude<Role, 'SUPER_ADMIN'>[] = ['ADMIN', 'HR', 'EMPLOYEE'];
 
 const getUserApiIdentifier = (user: User) => user.id;
 
+const getDeleteUserErrorMessage = (error: unknown) => {
+  if (axios.isAxiosError<ApiErrorResponse>(error)) {
+    if (error.response?.status === 403) {
+      return 'Not authorized';
+    }
+
+    if (error.response?.status === 404) {
+      return 'User not found';
+    }
+  }
+
+  return getErrorMessage(error);
+};
+
 const UsersPage = () => {
   const queryClient = useQueryClient();
   const currentRole = useAuthStore((state) => state.role);
+  const currentUserId = useAuthStore((state) => state.userId);
   const manageableRoles = useMemo(() => getManageableRoles(currentRole), [currentRole]);
   const canEditUsers = canEditUserRole(currentRole);
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [userPendingDelete, setUserPendingDelete] = useState<User | null>(null);
   const [expiredPasswordState, setExpiredPasswordState] = useState<{
     userId: string;
     password: string;
@@ -133,6 +151,19 @@ const UsersPage = () => {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteUser(id),
+    onSuccess: () => {
+      toast.success('User deleted successfully.');
+      setUserPendingDelete(null);
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['leave-assignees'] });
+    },
+    onError: (error) => {
+      toast.error(getDeleteUserErrorMessage(error));
+    },
+  });
+
   const onCreateUser = (values: CreateUserFormValues) => {
     if (currentRole === 'HR' && values.role !== 'EMPLOYEE') {
       createForm.setError('role', {
@@ -191,6 +222,38 @@ const UsersPage = () => {
     }
 
     expirePasswordMutation.mutate(targetId);
+  };
+
+  const openDeleteModal = (user: User) => {
+    if (!canEditUsers || user.role === 'SUPER_ADMIN' || user.id === currentUserId) {
+      return;
+    }
+
+    deleteMutation.reset();
+    setUserPendingDelete(user);
+  };
+
+  const closeDeleteModal = () => {
+    if (deleteMutation.isPending) {
+      return;
+    }
+
+    deleteMutation.reset();
+    setUserPendingDelete(null);
+  };
+
+  const handleDeleteUser = () => {
+    if (!userPendingDelete) {
+      return;
+    }
+
+    const targetId = getUserApiIdentifier(userPendingDelete);
+    if (!targetId) {
+      toast.error('Unable to identify selected user.');
+      return;
+    }
+
+    deleteMutation.mutate(targetId);
   };
 
   return (
@@ -261,8 +324,13 @@ const UsersPage = () => {
             {
               key: 'actions',
               header: 'Actions',
-              render: (user) =>
-                canEditUsers && user.role !== 'SUPER_ADMIN' ? (
+              render: (user) => {
+                const isDeleteVisible =
+                  canEditUsers && user.role !== 'SUPER_ADMIN' && user.id !== currentUserId;
+                const isDeletingUser =
+                  deleteMutation.isPending && deleteMutation.variables === user.id;
+
+                return canEditUsers && user.role !== 'SUPER_ADMIN' ? (
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -285,10 +353,21 @@ const UsersPage = () => {
                         ? 'Expiring...'
                         : 'Expire Password'}
                     </button>
+                    {isDeleteVisible ? (
+                      <button
+                        type="button"
+                        onClick={() => openDeleteModal(user)}
+                        disabled={isDeletingUser}
+                        className="rounded-lg bg-rose-100 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-200 disabled:cursor-not-allowed disabled:opacity-70"
+                      >
+                        {isDeletingUser ? 'Deleting...' : 'Delete'}
+                      </button>
+                    ) : null}
                   </div>
                 ) : (
                   <span className="text-xs text-slate-400">Not allowed</span>
-                ),
+                );
+              },
             },
           ]}
         />
@@ -499,6 +578,40 @@ const UsersPage = () => {
           >
             Close
           </button>
+        </div>
+      </Modal>
+
+      <Modal
+        title="Delete User"
+        isOpen={Boolean(userPendingDelete)}
+        onClose={closeDeleteModal}
+        closable={!deleteMutation.isPending}
+      >
+        <div className="space-y-4 text-sm text-slate-700">
+          <p>Are you sure you want to delete this user?</p>
+          {userPendingDelete ? (
+            <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              {userPendingDelete.email} ({userPendingDelete.id})
+            </p>
+          ) : null}
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={closeDeleteModal}
+              disabled={deleteMutation.isPending}
+              className="w-1/2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteUser}
+              disabled={deleteMutation.isPending}
+              className="w-1/2 rounded-lg bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+            </button>
+          </div>
         </div>
       </Modal>
     </section>
