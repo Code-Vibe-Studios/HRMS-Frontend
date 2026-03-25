@@ -8,6 +8,7 @@ export interface LeaveBalanceDisplayItem {
   total?: number;
   used?: number;
   remaining?: number;
+  exceedsPolicyLimit: boolean;
   state: LeaveBalanceDisplayState;
 }
 
@@ -26,6 +27,18 @@ export const hasCompleteLeaveBalance = (
       typeof balance.remaining === 'number' &&
       Number.isFinite(balance.remaining),
   );
+
+export const hasExceededLeavePolicyLimit = (
+  balance: Partial<LeaveBalance> | null | undefined,
+) =>
+  typeof balance?.total === 'number' &&
+  Number.isFinite(balance.total) &&
+  typeof balance.used === 'number' &&
+  Number.isFinite(balance.used) &&
+  typeof balance.remaining === 'number' &&
+  Number.isFinite(balance.remaining) &&
+  balance.remaining === 0 &&
+  balance.used > balance.total;
 
 const getDisplayValue = (value: unknown) =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined;
@@ -71,6 +84,7 @@ export const buildLeaveBalanceDisplayItems = ({
         total: getDisplayValue(matchingBalance?.total),
         used: getDisplayValue(matchingBalance?.used),
         remaining: getDisplayValue(matchingBalance?.remaining),
+        exceedsPolicyLimit: hasExceededLeavePolicyLimit(matchingBalance),
         state: matchingBalance
           ? hasCompleteLeaveBalance(matchingBalance)
             ? 'ready'
@@ -91,6 +105,7 @@ export const buildLeaveBalanceDisplayItems = ({
       total: getDisplayValue(balance.total),
       used: getDisplayValue(balance.used),
       remaining: getDisplayValue(balance.remaining),
+      exceedsPolicyLimit: hasExceededLeavePolicyLimit(balance),
       state: hasCompleteLeaveBalance(balance) ? 'ready' : 'partial',
     });
   });

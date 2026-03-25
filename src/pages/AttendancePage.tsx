@@ -1,20 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 
 import { useAuthStore } from '../auth/authStore';
 import AttendanceAnalytics from '../components/AttendanceAnalytics';
-import Table from '../components/Table';
 import {
   clockIn,
   clockOut,
-  getAttendanceRecords,
   getTodayAttendance,
 } from '../services/attendanceService';
-import { getUsers } from '../services/userService';
-import type { AttendanceRecord, User } from '../types';
 import {
-  formatDate,
   formatTime,
   getWorkedHours,
 } from '../utils/date';
@@ -42,10 +37,7 @@ const AttendancePage = () => {
 
   const canSelfTrack = role === 'EMPLOYEE' || role === 'HR';
   const canViewTeam = role === 'HR' || role === 'ADMIN';
-  const canViewAnalytics = role === 'HR' || role === 'EMPLOYEE';
-
-  const [selectedUserId, setSelectedUserId] = useState('');
-  const [appliedFilters, setAppliedFilters] = useState({ userId: '' });
+  const canViewOwnAnalytics = role === 'EMPLOYEE';
 
   const todayAttendanceQuery = useQuery({
     queryKey: todayAttendanceQueryKey,
@@ -53,38 +45,11 @@ const AttendancePage = () => {
     enabled: canSelfTrack,
   });
 
-  const usersQuery = useQuery({
-    queryKey: ['attendance', 'users'],
-    queryFn: getUsers,
-    enabled: canViewTeam,
-  });
-
-  const recordsQuery = useQuery({
-    queryKey: ['attendance', 'records', 'today', appliedFilters.userId],
-    queryFn: () =>
-      getAttendanceRecords({
-        userId: appliedFilters.userId || undefined,
-      }),
-    enabled: canViewTeam,
-  });
-
   useEffect(() => {
     if (todayAttendanceQuery.error) {
       toast.error(getErrorMessage(todayAttendanceQuery.error));
     }
   }, [todayAttendanceQuery.error]);
-
-  useEffect(() => {
-    if (usersQuery.error) {
-      toast.error(getErrorMessage(usersQuery.error));
-    }
-  }, [usersQuery.error]);
-
-  useEffect(() => {
-    if (recordsQuery.error) {
-      toast.error(getErrorMessage(recordsQuery.error));
-    }
-  }, [recordsQuery.error]);
 
   const clockInMutation = useMutation({
     mutationFn: clockIn,
@@ -144,28 +109,12 @@ const AttendancePage = () => {
     !clockInTime ||
     Boolean(clockOutTime);
 
-  const onFilterSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setAppliedFilters({
-      userId: selectedUserId,
-    });
-  };
-
-  const resetFilters = () => {
-    setSelectedUserId('');
-    setAppliedFilters({ userId: '' });
-  };
-
-  const userMap = useMemo(() => {
-    return new Map((usersQuery.data ?? []).map((user) => [user.id, user.email]));
-  }, [usersQuery.data]);
-
   const handleClockIn = async () => {
     try {
       const attendance = await clockInMutation.mutateAsync();
       queryClient.setQueryData(todayAttendanceQueryKey, attendance);
       await todayAttendanceQuery.refetch();
-      await queryClient.invalidateQueries({ queryKey: ['attendance', 'records'] });
+      await queryClient.invalidateQueries({ queryKey: ['attendance-report'] });
       await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       toast.success('Clock in successful.');
     } catch {
@@ -178,7 +127,7 @@ const AttendancePage = () => {
       const attendance = await clockOutMutation.mutateAsync();
       queryClient.setQueryData(todayAttendanceQueryKey, attendance);
       await todayAttendanceQuery.refetch();
-      await queryClient.invalidateQueries({ queryKey: ['attendance', 'records'] });
+      await queryClient.invalidateQueries({ queryKey: ['attendance-report'] });
       await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       toast.success('Clock out successful.');
     } catch {
@@ -195,7 +144,7 @@ const AttendancePage = () => {
         </p>
       </div>
 
-      {canViewAnalytics ? <AttendanceAnalytics /> : null}
+      {canViewOwnAnalytics ? <AttendanceAnalytics /> : null}
 
       {canSelfTrack ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -259,103 +208,12 @@ const AttendancePage = () => {
       ) : null}
 
       {canViewTeam ? (
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div>
-            <h3 className="text-lg font-semibold text-slate-900">Today's Team Attendance</h3>
-            <p className="mt-1 text-sm text-slate-600">
-              Team records are limited to today. Filter by user when needed.
-            </p>
-          </div>
-
-          <form className="grid gap-3 md:grid-cols-2" onSubmit={onFilterSubmit}>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="filter-user">
-                User
-              </label>
-              <select
-                id="filter-user"
-                value={selectedUserId}
-                onChange={(event) => setSelectedUserId(event.target.value)}
-              >
-                <option value="">All users</option>
-                {(usersQuery.data ?? []).map((user: User) => (
-                  <option key={user.id} value={user.id}>
-                    {user.id} - {user.email}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-end gap-2">
-              <button
-                type="submit"
-                disabled={recordsQuery.isFetching || usersQuery.isLoading}
-                className="w-full rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700"
-              >
-                {recordsQuery.isFetching ? 'Loading...' : 'Apply'}
-              </button>
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                Reset
-              </button>
-            </div>
-          </form>
-
-          {recordsQuery.isLoading ? (
-            <div className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600">
-              Loading attendance records...
-            </div>
-          ) : (
-            <Table
-              data={recordsQuery.data ?? []}
-              rowKey={(record: AttendanceRecord) => record.id || `${record.userId}-${record.date}`}
-              emptyMessage="No team attendance records found for today."
-              columns={[
-                {
-                  key: 'userId',
-                  header: 'User ID',
-                  render: (record) => (
-                    <div>
-                      <p className="font-medium text-slate-900">{record.userId}</p>
-                      <p className="text-xs text-slate-500">
-                        {userMap.get(record.userId) ?? '--'}
-                      </p>
-                    </div>
-                  ),
-                },
-                {
-                  key: 'date',
-                  header: 'Date',
-                  render: (record) => formatDate(record.date),
-                },
-                {
-                  key: 'clockIn',
-                  header: 'Clock In',
-                  render: (record) => formatTime(record.clockIn),
-                },
-                {
-                  key: 'clockOut',
-                  header: 'Clock Out',
-                  render: (record) => formatTime(record.clockOut),
-                },
-                {
-                  key: 'status',
-                  header: 'Status',
-                  render: (record) => (
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusBadgeClass[record.status] || 'bg-slate-100 text-slate-700'}`}
-                    >
-                      {record.status}
-                    </span>
-                  ),
-                },
-              ]}
-            />
-          )}
-        </div>
+        <AttendanceAnalytics
+          title="Team Attendance Analytics"
+          defaultDescription="Today's team attendance summary is shown by default. Add a range to review history."
+          rangeDescription="Review team attendance trends for the selected date range."
+          emptyMessage="No team attendance data for selected date."
+        />
       ) : null}
     </section>
   );

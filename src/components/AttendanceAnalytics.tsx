@@ -3,16 +3,32 @@ import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 
 import { getAttendanceReport } from '../services/attendanceService';
-import { formatDate } from '../utils/date';
+import { formatDate, getLocalDateInputValue } from '../utils/date';
 import { getErrorMessage } from '../utils/error';
 
-const AttendanceAnalytics = () => {
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+interface AttendanceAnalyticsProps {
+  title?: string;
+  defaultDescription?: string;
+  rangeDescription?: string;
+  emptyMessage?: string;
+}
+
+const AttendanceAnalytics = ({
+  title = 'Attendance Analytics',
+  defaultDescription = "Today's attendance summary is shown by default. Add a range to review history.",
+  rangeDescription = 'Review attendance trends for the selected date range.',
+  emptyMessage = 'No attendance data for selected date.',
+}: AttendanceAnalyticsProps) => {
+  const today = getLocalDateInputValue();
+  const [fromDate, setFromDate] = useState(today);
+  const [toDate, setToDate] = useState(today);
   const [appliedFilters, setAppliedFilters] = useState<{
     from?: string;
     to?: string;
-  }>({});
+  }>({
+    from: today,
+    to: today,
+  });
 
   const reportQuery = useQuery({
     queryKey: ['attendance-report', appliedFilters.from, appliedFilters.to],
@@ -35,11 +51,11 @@ const AttendanceAnalytics = () => {
       return 0;
     }
 
-    return report.present + report.halfDay + report.absent;
+    return report.total;
   }, [reportQuery.data]);
   const hasInvalidRange = Boolean(fromDate && toDate && fromDate > toDate);
   const hasNoAttendanceData = Boolean(reportQuery.data && totalDays === 0);
-  const isDefaultTodayView = !appliedFilters.from && !appliedFilters.to;
+  const isDefaultTodayView = appliedFilters.from === today && appliedFilters.to === today;
 
   const onApplyFilters = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -54,19 +70,22 @@ const AttendanceAnalytics = () => {
   };
 
   const resetFilters = () => {
-    setFromDate('');
-    setToDate('');
-    setAppliedFilters({});
+    setFromDate(today);
+    setToDate(today);
+    setAppliedFilters({
+      from: today,
+      to: today,
+    });
   };
 
   return (
     <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <div>
-        <h3 className="text-lg font-semibold text-slate-900">Attendance Analytics</h3>
+        <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
         <p className="mt-1 text-sm text-slate-600">
           {isDefaultTodayView
-            ? "Today's attendance summary is shown by default. Add a range to review history."
-            : 'Review attendance trends for the selected date range.'}
+            ? defaultDescription
+            : rangeDescription}
         </p>
       </div>
 
@@ -121,7 +140,7 @@ const AttendanceAnalytics = () => {
         </p>
       ) : null}
 
-      {!isDefaultTodayView && (appliedFilters.from || appliedFilters.to) ? (
+      {!isDefaultTodayView ? (
         <p className="text-sm text-slate-500">
           Showing range:{' '}
           {appliedFilters.from ? formatDate(appliedFilters.from) : 'Today'} to{' '}
@@ -162,7 +181,7 @@ const AttendanceAnalytics = () => {
 
       {hasNoAttendanceData ? (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-          No attendance data for selected date.
+          {emptyMessage}
         </div>
       ) : null}
     </div>
