@@ -29,6 +29,9 @@ const parseTimeValue = (value: string) => {
   return parseDateValue(value);
 };
 
+const formatHoursAndMinutes = (value: Date) =>
+  `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+
 export const getLocalDateInputValue = (date = new Date()) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -52,20 +55,17 @@ export const formatDate = (value: string) => {
 };
 
 export const formatTime = (value: string | null | undefined) => {
-  if (!value) {
+  if (!value?.trim()) {
     return '--:--';
   }
 
   const parsed = parseTimeValue(value);
 
-  if (!parsed) {
+  if (!parsed || Number.isNaN(parsed.getTime())) {
     return '--:--';
   }
 
-  return parsed.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatHoursAndMinutes(parsed);
 };
 
 export const getWorkedHours = (
