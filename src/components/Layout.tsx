@@ -29,6 +29,11 @@ const navItems: NavItem[] = [
     roles: ['ADMIN', 'HR', 'EMPLOYEE'],
   },
   {
+    label: 'Leave Ledger',
+    to: '/leave-ledger',
+    roles: ['ADMIN', 'HR', 'EMPLOYEE'],
+  },
+  {
     label: 'Profile',
     to: '/profile',
     roles: ['SUPER_ADMIN', 'ADMIN', 'HR', 'EMPLOYEE'],
@@ -38,6 +43,8 @@ const navItems: NavItem[] = [
 const Layout = () => {
   const navigate = useNavigate();
   const role = useAuthStore((state) => state.role);
+  const fullName = useAuthStore((state) => state.fullName);
+  const email = useAuthStore((state) => state.email);
   const tenantCode = useAuthStore((state) => state.tenantCode);
   const databaseName = useAuthStore((state) => state.databaseName);
   const logout = useAuthStore((state) => state.clearAuth);
@@ -60,7 +67,20 @@ const Layout = () => {
               HRMS SaaS
             </p>
             <h1 className="mt-2 text-xl font-bold text-slate-900">Operations Panel</h1>
-            <p className="mt-1 text-sm text-slate-500">Role: {role || 'N/A'}</p>
+            {(fullName || email) ? (
+              <div className="mt-3 rounded-xl bg-slate-50 p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+                  Signed In
+                </p>
+                <p className="mt-1 text-sm font-semibold text-slate-900">
+                  {fullName || email || 'Unknown user'}
+                </p>
+                {fullName && email ? (
+                  <p className="text-xs text-slate-500">{email}</p>
+                ) : null}
+              </div>
+            ) : null}
+            <p className="mt-3 text-sm text-slate-500">Role: {role || 'N/A'}</p>
             {tenantCode ? (
               <p className="text-xs text-slate-500">Tenant Code: {tenantCode}</p>
             ) : null}

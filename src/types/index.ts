@@ -25,13 +25,18 @@ export interface LoginPayload {
 }
 
 export interface LoginResponse {
-  token: string;
-  userId: string;
-  email: string;
-  role: Role;
-  tenantId: string | null;
-  databaseName: string | null;
-  isFirstLogin: boolean;
+  token?: string;
+  jwt?: string;
+  accessToken?: string;
+  userId?: string;
+  id?: string;
+  email?: string;
+  fullName?: string | null;
+  name?: string | null;
+  role?: Role | string;
+  tenantId?: string | null;
+  databaseName?: string | null;
+  isFirstLogin?: boolean;
   mustChangePassword?: boolean;
   designation?: string | null;
   tenantCode?: string | null;
@@ -58,6 +63,7 @@ export interface Tenant {
 export interface User {
   id: string;
   email: string;
+  fullName?: string | null;
   name?: string | null;
   tenantId?: string;
   role: Role;
@@ -69,11 +75,13 @@ export interface User {
 
 export interface HrUserOption {
   id: string;
+  fullName?: string | null;
   name?: string | null;
   email: string;
 }
 
 export interface CreateUserPayload {
+  fullName: string;
   email: string;
   password: string;
   role: Exclude<Role, 'SUPER_ADMIN'>;
@@ -82,8 +90,9 @@ export interface CreateUserPayload {
 }
 
 export interface UpdateUserPayload {
-  role: Exclude<Role, 'SUPER_ADMIN'>;
-  designation: string;
+  fullName?: string;
+  role?: Exclude<Role, 'SUPER_ADMIN'>;
+  designation?: string;
 }
 
 export interface LeaveType {
@@ -105,13 +114,51 @@ export interface UpdateLeaveTypePayload {
   isActive?: boolean;
 }
 
+export type AccrualType = 'MONTHLY' | 'YEARLY';
+
+export interface LeavePolicy {
+  id: string;
+  tenantId?: string;
+  leaveTypeId: string;
+  leaveTypeName?: string;
+  accrualType: AccrualType;
+  accrualRate: number;
+  maxCarryForward: number;
+  allowNegative: boolean;
+  probationMonths: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateLeavePolicyPayload {
+  leaveTypeId: string;
+  accrualType: AccrualType;
+  accrualRate: number;
+  maxCarryForward: number;
+  allowNegative: boolean;
+  probationMonths: number;
+}
+
+export interface UpdateLeavePolicyPayload {
+  leaveTypeId?: string;
+  accrualType?: AccrualType;
+  accrualRate?: number;
+  maxCarryForward?: number;
+  allowNegative?: boolean;
+  probationMonths?: number;
+}
+
 export interface LeaveRequest {
   id: string;
   userId: string;
+  userFullName?: string | null;
   fromDate: string;
   toDate: string;
+  daysRequested?: number;
+  lop?: boolean;
   status: LeaveStatus;
   assignedToUserId: string;
+  assignedToFullName?: string | null;
   leaveTypeId?: string | null;
   leaveTypeName?: string | null;
 }
@@ -130,9 +177,20 @@ export interface UpdateLeaveStatusPayload {
 export interface Profile {
   userId: string;
   email: string;
+  fullName?: string | null;
   role: Role;
   designation: string;
+  joiningDate?: string | null;
+  tenantId?: string;
+  isFirstLogin?: boolean;
+  createdAt?: string;
 }
+
+export type LeaveLedgerReason =
+  | 'ACCRUAL'
+  | 'APPLIED'
+  | 'CANCELLED'
+  | 'POLICY_ADJUSTMENT';
 
 export interface ChangePasswordPayload {
   oldPassword: string;
@@ -188,6 +246,7 @@ export interface AttendanceReportSummary {
   present: number;
   halfDay: number;
   absent: number;
+  total: number;
 }
 
 export interface DashboardLeaveBalanceSummary {
@@ -239,6 +298,8 @@ export interface TenantUserSummary {
   id?: string;
   userId?: string;
   email: string;
+  fullName?: string | null;
+  name?: string | null;
   role: Role;
   designation: string;
   tenantId?: string;
@@ -246,9 +307,44 @@ export interface TenantUserSummary {
   createdAt?: string;
 }
 
+export interface UserSearchResult {
+  id: string;
+  userId?: string;
+  email: string;
+  fullName?: string | null;
+  name?: string | null;
+  role?: Role;
+  designation?: string | null;
+}
+
+export interface LeaveLedgerEntry {
+  id?: string;
+  date: string;
+  userId?: string;
+  userFullName?: string | null;
+  fullName?: string | null;
+  employeeName?: string | null;
+  name?: string | null;
+  email?: string | null;
+  leaveType?: string | null;
+  leaveTypeName?: string | null;
+  change: number;
+  reason?: LeaveLedgerReason | string | null;
+  description?: string | null;
+}
+
+export interface LeaveLedgerFilters {
+  month: string;
+  userId?: string;
+  search?: string;
+  page?: number;
+  size?: number;
+}
+
 export interface PaginatedResponse<T> {
   content: T[];
-  number: number;
+  page?: number;
+  number?: number;
   size: number;
   totalElements: number;
   totalPages: number;

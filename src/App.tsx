@@ -6,6 +6,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import RoleGuard from './components/RoleGuard';
 import AttendancePage from './pages/AttendancePage';
 import DashboardPage from './pages/DashboardPage';
+import LeaveLedgerPage from './pages/LeaveLedgerPage';
 import LeavesPage from './pages/LeavesPage';
 import LoginPage from './pages/LoginPage';
 import ProfilePage from './pages/ProfilePage';
@@ -117,6 +118,15 @@ const App = () => {
           />
 
           <Route path="leaves" element={<Navigate to="/leave" replace />} />
+
+          <Route
+            path="leave-ledger"
+            element={
+              <RoleGuard allowedRoles={['ADMIN', 'HR', 'EMPLOYEE']}>
+                <LeaveLedgerPage />
+              </RoleGuard>
+            }
+          />
 
           <Route
             path="profile"

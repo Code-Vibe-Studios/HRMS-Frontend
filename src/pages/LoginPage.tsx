@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import { hasValidSession, useAuthStore } from '../auth/authStore';
 import { login } from '../services/authService';
+import type { Role } from '../types';
 import { getErrorMessage } from '../utils/error';
 import { getDefaultRouteForRole } from '../utils/role';
 
@@ -40,6 +41,11 @@ const LoginPage = () => {
   const setAuth = useAuthStore((state) => state.setAuth);
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const isAuthenticated = useAuthStore(hasValidSession);
+  const hasValidatedInitialSession = useRef(false);
+
+  const redirectAfterLogin = (targetPath: string) => {
+    window.location.replace(targetPath);
+  };
 
   const {
     register,
@@ -84,10 +90,10 @@ const LoginPage = () => {
 
       const fromPath = (location.state as { from?: { pathname?: string } } | null)
         ?.from?.pathname;
-      const fallbackPath = getDefaultRouteForRole(data.role);
+      const fallbackPath = getDefaultRouteForRole(data.role as Role);
       const redirectPath = fromPath && fromPath !== '/login' ? fromPath : fallbackPath;
 
-      navigate(redirectPath, { replace: true });
+      redirectAfterLogin(redirectPath);
     },
     onError: (error) => {
       const message = getErrorMessage(error);
@@ -107,7 +113,13 @@ const LoginPage = () => {
   };
 
   useEffect(() => {
-    if (hasHydrated && token && !isAuthenticated) {
+    if (!hasHydrated || hasValidatedInitialSession.current) {
+      return;
+    }
+
+    hasValidatedInitialSession.current = true;
+
+    if (token && !isAuthenticated) {
       clearAuth();
     }
   }, [clearAuth, hasHydrated, isAuthenticated, token]);

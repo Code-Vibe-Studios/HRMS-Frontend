@@ -40,6 +40,13 @@ export const getLocalDateInputValue = (date = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
+export const getMonthInputValue = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+
+  return `${year}-${month}`;
+};
+
 export const formatDate = (value: string) => {
   const parsed = parseDateValue(value);
 
@@ -48,6 +55,21 @@ export const formatDate = (value: string) => {
   }
 
   return parsed.toLocaleDateString('en-IN', {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+  });
+};
+
+export const formatUtcDate = (value: string) => {
+  const parsed = parseDateValue(value);
+
+  if (!parsed) {
+    return value;
+  }
+
+  return parsed.toLocaleDateString('en-IN', {
+    timeZone: 'UTC',
     year: 'numeric',
     month: 'short',
     day: '2-digit',

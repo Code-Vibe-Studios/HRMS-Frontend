@@ -9,6 +9,7 @@ export const useAuth = () =>
     tenantCode: state.tenantCode,
     databaseName: state.databaseName,
     email: state.email,
+    fullName: state.fullName,
     designation: state.designation,
     mustChangePassword: state.mustChangePassword,
     hasHydrated: state.hasHydrated,

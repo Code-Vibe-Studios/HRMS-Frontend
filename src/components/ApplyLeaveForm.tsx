@@ -13,6 +13,7 @@ import type {
 } from '../types';
 import { getInclusiveDayCount } from '../utils/date';
 import { hasCompleteLeaveBalance } from '../utils/leaveBalance';
+import { getUserOptionLabel } from '../utils/user';
 
 const applyLeaveSchema = z
   .object({
@@ -230,9 +231,7 @@ const ApplyLeaveForm = ({
             </option>
             {assignableUsers.map((assignee) => (
               <option key={assignee.id} value={assignee.id}>
-                {assignee.name?.trim()
-                  ? `${assignee.name} (${assignee.id})`
-                  : `${assignee.email} (${assignee.id})`}
+                {getUserOptionLabel(assignee)}
               </option>
             ))}
           </select>
