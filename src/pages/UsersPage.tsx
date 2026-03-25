@@ -17,21 +17,28 @@ import {
   updateUser,
 } from '../services/userService';
 import type { ApiErrorResponse, CreateUserPayload, Role, UpdateUserPayload, User } from '../types';
-import { formatDate } from '../utils/date';
+import { formatDate, getLocalDateInputValue } from '../utils/date';
 import { getErrorMessage } from '../utils/error';
 import { canEditUserRole, getManageableRoles } from '../utils/role';
+import { getUserPrimaryLabel } from '../utils/user';
 
 const formRoleSchema = z.enum(['ADMIN', 'HR', 'EMPLOYEE']);
+const isPastOrPresentDate = (value: string) => !value || value <= getLocalDateInputValue();
 
 const createUserSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name is required.'),
   email: z.string().email('Enter a valid email address.'),
   password: z.string().min(8, 'Password should be at least 8 characters.'),
   role: formRoleSchema,
-  joiningDate: z.string().optional(),
+  joiningDate: z
+    .string()
+    .optional()
+    .refine((value) => isPastOrPresentDate(value ?? ''), 'Joining date cannot be in the future.'),
   designation: z.string().min(2, 'Designation is required.'),
 });
 
 const editUserSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name is required.'),
   role: formRoleSchema,
   designation: z.string().min(2, 'Designation is required.'),
 });
@@ -83,7 +90,7 @@ const UsersPage = () => {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [userPendingDelete, setUserPendingDelete] = useState<User | null>(null);
   const [expiredPasswordState, setExpiredPasswordState] = useState<{
-    userId: string;
+    label: string;
     password: string;
   } | null>(null);
 
@@ -101,6 +108,7 @@ const UsersPage = () => {
   const createForm = useForm<CreateUserFormValues>({
     resolver: zodResolver(createUserSchema),
     defaultValues: {
+      fullName: '',
       email: '',
       password: '',
       role: 'EMPLOYEE',
@@ -112,6 +120,7 @@ const UsersPage = () => {
   const editForm = useForm<EditUserFormValues>({
     resolver: zodResolver(editUserSchema),
     defaultValues: {
+      fullName: '',
       role: 'EMPLOYEE',
       designation: '',
     },
@@ -149,14 +158,14 @@ const UsersPage = () => {
   });
 
   const expirePasswordMutation = useMutation({
-    mutationFn: (id: string) => expireUserPassword(id),
-    onSuccess: (data, id) => {
+    mutationFn: (user: User) => expireUserPassword(getUserApiIdentifier(user)),
+    onSuccess: (data, user) => {
       const password =
         data.temporaryPassword ?? data.password ?? data.resetPassword ?? 'password';
 
       toast.success('Password expired successfully.');
       setExpiredPasswordState({
-        userId: id,
+        label: getUserPrimaryLabel(user),
         password,
       });
       queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -190,6 +199,7 @@ const UsersPage = () => {
 
     createMutation.mutate({
       ...values,
+      fullName: values.fullName.trim(),
       joiningDate: values.joiningDate?.trim() ? values.joiningDate : undefined,
     });
   };
@@ -208,6 +218,7 @@ const UsersPage = () => {
     editMutation.mutate({
       id: targetId,
       payload: {
+        fullName: values.fullName.trim(),
         role: values.role,
         designation: values.designation,
       },
@@ -221,6 +232,7 @@ const UsersPage = () => {
 
     setEditingUser(user);
     editForm.reset({
+      fullName: user.fullName ?? user.name ?? '',
       role: user.role,
       designation: user.designation,
     });
@@ -237,7 +249,7 @@ const UsersPage = () => {
       return;
     }
 
-    expirePasswordMutation.mutate(targetId);
+    expirePasswordMutation.mutate(user);
   };
 
   const openDeleteModal = (user: User) => {
@@ -305,12 +317,13 @@ const UsersPage = () => {
           emptyMessage="No users found."
           columns={[
             {
-              key: 'userId',
-              header: 'User ID',
+              key: 'fullName',
+              header: 'Full Name',
               render: (user) => (
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                  {user.id}
-                </span>
+                <div>
+                  <p className="font-medium text-slate-900">{getUserPrimaryLabel(user)}</p>
+                  <p className="text-xs text-slate-500">{user.id}</p>
+                </div>
               ),
             },
             {
@@ -360,12 +373,12 @@ const UsersPage = () => {
                       onClick={() => handleExpirePassword(user)}
                       disabled={
                         expirePasswordMutation.isPending &&
-                        expirePasswordMutation.variables === user.id
+                        expirePasswordMutation.variables?.id === user.id
                       }
                       className="rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-70"
                     >
                       {expirePasswordMutation.isPending &&
-                      expirePasswordMutation.variables === user.id
+                      expirePasswordMutation.variables?.id === user.id
                         ? 'Expiring...'
                         : 'Expire Password'}
                     </button>
@@ -391,6 +404,18 @@ const UsersPage = () => {
 
       <Modal title="Create User" isOpen={createModalOpen} onClose={() => setCreateModalOpen(false)}>
         <form className="space-y-4" onSubmit={createForm.handleSubmit(onCreateUser)}>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="create-fullName">
+              Full Name
+            </label>
+            <input id="create-fullName" type="text" {...createForm.register('fullName')} />
+            {createForm.formState.errors.fullName ? (
+              <p className="mt-1 text-xs text-rose-600">
+                {createForm.formState.errors.fullName.message}
+              </p>
+            ) : null}
+          </div>
+
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="create-email">
               Email
@@ -511,6 +536,18 @@ const UsersPage = () => {
       >
         <form className="space-y-4" onSubmit={editForm.handleSubmit(onEditUser)}>
           <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="edit-fullName">
+              Full Name
+            </label>
+            <input id="edit-fullName" type="text" {...editForm.register('fullName')} />
+            {editForm.formState.errors.fullName ? (
+              <p className="mt-1 text-xs text-rose-600">
+                {editForm.formState.errors.fullName.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
             <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="edit-role">
               Role
             </label>
@@ -579,7 +616,7 @@ const UsersPage = () => {
       >
         <div className="space-y-3 text-sm text-slate-700">
           <p>
-            Password for <span className="font-semibold">{expiredPasswordState?.userId}</span> has
+            Password for <span className="font-semibold">{expiredPasswordState?.label}</span> has
             been reset.
           </p>
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
@@ -607,7 +644,11 @@ const UsersPage = () => {
           <p>Are you sure you want to delete this user?</p>
           {userPendingDelete ? (
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              {userPendingDelete.email} ({userPendingDelete.id})
+              <span className="block font-semibold text-slate-700">
+                {getUserPrimaryLabel(userPendingDelete)}
+              </span>
+              <span>{userPendingDelete.email}</span>
+              <span className="block">{userPendingDelete.id}</span>
             </p>
           ) : null}
           <div className="flex gap-2 pt-1">

@@ -27,11 +27,14 @@ import type {
 } from '../types';
 import { formatDate } from '../utils/date';
 import { getErrorMessage } from '../utils/error';
+import { getUserPrimaryLabel } from '../utils/user';
 
 const LeavesPage = () => {
   const queryClient = useQueryClient();
   const role = useAuthStore((state) => state.role);
   const userId = useAuthStore((state) => state.userId);
+  const fullName = useAuthStore((state) => state.fullName);
+  const email = useAuthStore((state) => state.email);
 
   const canConfigureLeaveTypes = role === 'ADMIN';
   const canViewBalance = role === 'EMPLOYEE' || role === 'HR';
@@ -183,14 +186,18 @@ const LeavesPage = () => {
     Map<string, string>
   >((map, assignee) => {
     if (!map.has(assignee.id)) {
-      const label = assignee.name?.trim()
-        ? `${assignee.name} (${assignee.id})`
-        : `${assignee.id} • ${assignee.email}`;
-      map.set(assignee.id, label);
+      map.set(assignee.id, getUserPrimaryLabel(assignee, assignee.id));
     }
 
     return map;
   }, new Map());
+
+  if (userId) {
+    assigneeDirectory.set(
+      userId,
+      getUserPrimaryLabel({ id: userId, fullName, email }, userId),
+    );
+  }
 
   const leaveTypeMap = new Map(allLeaveTypes.map((leaveType) => [leaveType.id, leaveType.name]));
 
@@ -316,8 +323,9 @@ const LeavesPage = () => {
           columns={[
             {
               key: 'userId',
-              header: 'User ID',
-              render: (leave) => leave.userId,
+              header: 'Employee',
+              render: (leave) =>
+                leave.userFullName || assigneeDirectory.get(leave.userId) || leave.userId,
             },
             {
               key: 'leaveType',
@@ -352,7 +360,9 @@ const LeavesPage = () => {
               key: 'assignedToUserId',
               header: 'Assigned To',
               render: (leave) =>
-                assigneeDirectory.get(leave.assignedToUserId) || leave.assignedToUserId,
+                leave.assignedToFullName ||
+                assigneeDirectory.get(leave.assignedToUserId) ||
+                leave.assignedToUserId,
             },
             {
               key: 'actions',

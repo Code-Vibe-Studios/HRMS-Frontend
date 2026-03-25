@@ -12,6 +12,7 @@ import {
 } from '../services/superAdminService';
 import type { Role, SuperAdminTenantAnalytics } from '../types';
 import { getErrorMessage } from '../utils/error';
+import { getUserPrimaryLabel } from '../utils/user';
 
 const roleFilters: Array<Role | 'ALL'> = ['ALL', 'ADMIN', 'HR', 'EMPLOYEE'];
 const USERS_PAGE_SIZE = 20;
@@ -227,9 +228,14 @@ const SuperAdminDashboardPage = () => {
                   emptyMessage="No users for selected role."
                   columns={[
                     {
-                      key: 'userId',
-                      header: 'User ID',
-                      render: (user) => user.userId || user.id || '--',
+                      key: 'fullName',
+                      header: 'Full Name',
+                      render: (user) => (
+                        <div>
+                          <p className="font-medium text-slate-900">{getUserPrimaryLabel(user)}</p>
+                          <p className="text-xs text-slate-500">{user.userId || user.id || '--'}</p>
+                        </div>
+                      ),
                     },
                     {
                       key: 'email',

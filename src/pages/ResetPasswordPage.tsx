@@ -9,6 +9,7 @@ import { useAuthStore } from '../auth/authStore';
 import { resetPassword } from '../services/authService';
 import { getErrorMessage } from '../utils/error';
 import { getDefaultRouteForRole } from '../utils/role';
+import { getUserPrimaryLabel } from '../utils/user';
 
 const resetPasswordSchema = z
   .object({
@@ -26,9 +27,11 @@ const ResetPasswordPage = () => {
   const navigate = useNavigate();
   const role = useAuthStore((state) => state.role);
   const email = useAuthStore((state) => state.email);
+  const fullName = useAuthStore((state) => state.fullName);
   const hasHydrated = useAuthStore((state) => state.hasHydrated);
   const mustChangePassword = useAuthStore((state) => state.mustChangePassword);
   const setPasswordResetComplete = useAuthStore((state) => state.setPasswordResetComplete);
+  const displayName = getUserPrimaryLabel({ fullName, email });
 
   const {
     register,
@@ -83,9 +86,12 @@ const ResetPasswordPage = () => {
         <p className="mt-2 text-sm text-slate-600">
           Your account needs a new password before you can continue.
         </p>
-        {email ? (
+        {email || fullName ? (
           <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
-            Signed in as <span className="font-semibold">{email}</span>
+            Signed in as <span className="font-semibold">{displayName}</span>
+            {fullName && email ? (
+              <span className="block text-xs font-normal text-slate-500">{email}</span>
+            ) : null}
           </p>
         ) : null}
 

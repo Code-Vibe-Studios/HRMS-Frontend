@@ -5,6 +5,16 @@ import type { LoginResponse, Role } from '../types';
 
 const AUTH_STORAGE_KEY = 'hrms-auth';
 
+const normalizeAuthRole = (value: string | Role | null | undefined): Role | null => {
+  const role = value?.toString().trim().toUpperCase().replace(/^ROLE_/, '');
+
+  if (role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'HR' || role === 'EMPLOYEE') {
+    return role;
+  }
+
+  return null;
+};
+
 interface AuthStore {
   token: string | null;
   userId: string | null;
@@ -12,6 +22,7 @@ interface AuthStore {
   tenantCode: string | null;
   databaseName: string | null;
   email: string | null;
+  fullName: string | null;
   designation: string | null;
   mustChangePassword: boolean;
   hasHydrated: boolean;
@@ -20,6 +31,7 @@ interface AuthStore {
   setPasswordResetComplete: () => void;
   setProfileDetails: (payload: {
     email: string;
+    fullName?: string | null;
     designation: string;
     role: Role;
     userId: string;
@@ -34,6 +46,7 @@ const initialState = {
   tenantCode: null,
   databaseName: null,
   email: null,
+  fullName: null,
   designation: null,
   mustChangePassword: false,
   hasHydrated: false,
@@ -46,19 +59,21 @@ export const useAuthStore = create<AuthStore>()(
       setHasHydrated: (value) => set({ hasHydrated: value }),
       setAuth: (auth) =>
         set({
-          token: auth.token,
-          userId: auth.userId,
-          role: auth.role,
+          token: auth.token ?? auth.jwt ?? auth.accessToken ?? null,
+          userId: auth.userId ?? auth.id ?? null,
+          role: normalizeAuthRole(auth.role),
           tenantCode: auth.tenantCode ?? null,
           databaseName: auth.databaseName ?? null,
           mustChangePassword: Boolean(auth.mustChangePassword ?? auth.isFirstLogin),
           email: auth.email ?? null,
+          fullName: auth.fullName ?? auth.name ?? null,
           designation: auth.designation ?? null,
         }),
       setPasswordResetComplete: () => set({ mustChangePassword: false }),
       setProfileDetails: (payload) =>
         set({
           email: payload.email,
+          fullName: payload.fullName ?? null,
           designation: payload.designation,
           role: payload.role,
           userId: payload.userId,
@@ -79,6 +94,7 @@ export const useAuthStore = create<AuthStore>()(
         tenantCode: state.tenantCode,
         databaseName: state.databaseName,
         email: state.email,
+        fullName: state.fullName,
         designation: state.designation,
         mustChangePassword: state.mustChangePassword,
       }),
