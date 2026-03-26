@@ -144,7 +144,13 @@ const AttendancePage = () => {
         </p>
       </div>
 
-      {canViewOwnAnalytics ? <AttendanceAnalytics /> : null}
+      {canViewOwnAnalytics ? (
+        <AttendanceAnalytics
+          role={role}
+          ownDescription="Review your attendance summary for the selected month."
+          emptyMessage="No attendance data for the selected month."
+        />
+      ) : null}
 
       {canSelfTrack ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -209,10 +215,10 @@ const AttendancePage = () => {
 
       {canViewTeam ? (
         <AttendanceAnalytics
+          role={role}
           title="Team Attendance Analytics"
-          defaultDescription="Today's team attendance summary is shown by default. Add a range to review history."
-          rangeDescription="Review team attendance trends for the selected date range."
-          emptyMessage="No team attendance data for selected date."
+          emptyMessage="No attendance data for the selected month."
+          teamDescription="Review the tenant-wide attendance summary for the selected month, or search for an employee to view individual attendance."
         />
       ) : null}
     </section>

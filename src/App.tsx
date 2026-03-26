@@ -5,6 +5,7 @@ import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import RoleGuard from './components/RoleGuard';
 import AttendancePage from './pages/AttendancePage';
+import BulkUploadPage from './pages/BulkUploadPage';
 import DashboardPage from './pages/DashboardPage';
 import LeavesPage from './pages/LeavesPage';
 import LeaveLedgerPage from './pages/LeaveLedgerPage';
@@ -114,6 +115,15 @@ const App = () => {
             element={
               <RoleGuard allowedRoles={['ADMIN']}>
                 <LeavePoliciesPage />
+              </RoleGuard>
+            }
+          />
+
+          <Route
+            path="admin/bulk-upload"
+            element={
+              <RoleGuard allowedRoles={['ADMIN']}>
+                <BulkUploadPage />
               </RoleGuard>
             }
           />

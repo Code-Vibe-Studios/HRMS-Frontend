@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { AxiosHeaders } from 'axios';
 
 import { useAuthStore } from '../auth/authStore';
 
@@ -8,19 +8,26 @@ if (!import.meta.env.VITE_API_BASE_URL) {
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
 });
 
 api.interceptors.request.use((config) => {
+  const headers = AxiosHeaders.from(config.headers);
   const token = useAuthStore.getState().token;
 
   if (token) {
-    config.headers.Authorization = /^Bearer\s+/i.test(token)
-      ? token
-      : `Bearer ${token}`;
+    headers.set(
+      'Authorization',
+      /^Bearer\s+/i.test(token) ? token : `Bearer ${token}`,
+    );
   }
+
+  if (config.data instanceof FormData) {
+    headers.delete('Content-Type');
+  } else if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  config.headers = headers;
 
   return config;
 });
