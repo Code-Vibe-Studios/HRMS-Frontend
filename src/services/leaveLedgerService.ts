@@ -3,6 +3,7 @@ import type { LeaveLedgerEntry, LeaveLedgerFilters, PaginatedResponse } from '..
 
 interface LeaveLedgerApiEntry {
   id?: string;
+  month?: string | null;
   date: string;
   userId?: string;
   userFullName?: string | null;
@@ -49,6 +50,7 @@ const normalizeLeaveLedgerEntry = (
     ]
       .filter(Boolean)
       .join('-'),
+  month: entry.month ?? null,
   date: entry.date,
   userId: entry.userId,
   userFullName: entry.userFullName ?? entry.fullName ?? entry.employeeName ?? null,
@@ -66,11 +68,16 @@ const normalizeLeaveLedgerEntry = (
 const normalizeLeaveLedgerResponse = (
   data: PaginatedResponse<LeaveLedgerApiEntry>,
 ): PaginatedResponse<LeaveLedgerEntry> => ({
-  page: data.page ?? data.number ?? 0,
-  number: data.number ?? data.page ?? 0,
-  size: data.size ?? 20,
+  page: data.page ?? data.number ?? data.pageable?.pageNumber ?? 0,
+  number: data.number ?? data.page ?? data.pageable?.pageNumber ?? 0,
+  size: data.size ?? data.pageable?.pageSize ?? 20,
   totalElements: data.totalElements ?? 0,
   totalPages: data.totalPages ?? 0,
+  pageable: data.pageable,
+  first: data.first,
+  last: data.last,
+  numberOfElements: data.numberOfElements,
+  empty: data.empty,
   content: (data.content ?? []).map(normalizeLeaveLedgerEntry),
 });
 
@@ -93,7 +100,6 @@ export const getMyLeaveLedger = async ({
 export const getLeaveLedger = async ({
   month,
   userId,
-  search,
   page = 0,
   size = 20,
 }: LeaveLedgerFilters) => {
@@ -101,7 +107,6 @@ export const getLeaveLedger = async ({
     params: {
       month: month.trim() || undefined,
       userId: userId?.trim() || undefined,
-      search: search?.trim() || undefined,
       page,
       size,
     },

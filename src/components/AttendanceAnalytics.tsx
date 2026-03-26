@@ -1,42 +1,47 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 
+import FilterBar from './FilterBar';
 import { getAttendanceReport } from '../services/attendanceService';
-import { formatDate, getLocalDateInputValue } from '../utils/date';
+import type { Role, UserSearchResult } from '../types';
+import { getMonthInputValue } from '../utils/date';
 import { getErrorMessage } from '../utils/error';
+import { getUserPrimaryLabel } from '../utils/user';
 
 interface AttendanceAnalyticsProps {
+  role: Role | null;
   title?: string;
-  defaultDescription?: string;
-  rangeDescription?: string;
   emptyMessage?: string;
+  teamDescription?: string;
+  ownDescription?: string;
 }
 
 const AttendanceAnalytics = ({
+  role,
   title = 'Attendance Analytics',
-  defaultDescription = "Today's attendance summary is shown by default. Add a range to review history.",
-  rangeDescription = 'Review attendance trends for the selected date range.',
-  emptyMessage = 'No attendance data for selected date.',
+  emptyMessage = 'No attendance data for the selected month.',
+  teamDescription = 'Review the monthly team summary, or search for an employee to switch to an individual view.',
+  ownDescription = 'Review your attendance summary for the selected month.',
 }: AttendanceAnalyticsProps) => {
-  const today = getLocalDateInputValue();
-  const [fromDate, setFromDate] = useState(today);
-  const [toDate, setToDate] = useState(today);
-  const [appliedFilters, setAppliedFilters] = useState<{
-    from?: string;
-    to?: string;
-  }>({
-    from: today,
-    to: today,
-  });
+  const [month, setMonth] = useState(getMonthInputValue());
+  const [selectedUser, setSelectedUser] = useState<UserSearchResult | null>(null);
+  const [searchValue, setSearchValue] = useState('');
+
+  const canSearchUsers = role === 'HR' || role === 'ADMIN';
+  const selectedUserId = canSearchUsers
+    ? selectedUser?.userId ?? selectedUser?.id
+    : undefined;
+  const selectedUserLabel = selectedUser ? getUserPrimaryLabel(selectedUser) : null;
 
   const reportQuery = useQuery({
-    queryKey: ['attendance-report', appliedFilters.from, appliedFilters.to],
+    queryKey: ['attendance-report', role ?? 'unknown', month, selectedUserId ?? 'all'],
     queryFn: () =>
       getAttendanceReport({
-        from: appliedFilters.from,
-        to: appliedFilters.to,
+        month,
+        ...(selectedUserId ? { userId: selectedUserId } : {}),
       }),
+    enabled: Boolean(month),
   });
 
   useEffect(() => {
@@ -45,136 +50,79 @@ const AttendanceAnalytics = ({
     }
   }, [reportQuery.error]);
 
-  const totalDays = useMemo(() => {
-    const report = reportQuery.data;
-    if (!report) {
-      return 0;
-    }
-
-    return report.total;
-  }, [reportQuery.data]);
-  const hasInvalidRange = Boolean(fromDate && toDate && fromDate > toDate);
+  const totalDays = reportQuery.data?.total ?? 0;
   const hasNoAttendanceData = Boolean(reportQuery.data && totalDays === 0);
-  const isDefaultTodayView = appliedFilters.from === today && appliedFilters.to === today;
-
-  const onApplyFilters = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (hasInvalidRange) {
-      return;
-    }
-
-    setAppliedFilters({
-      from: fromDate || undefined,
-      to: toDate || undefined,
-    });
-  };
-
-  const resetFilters = () => {
-    setFromDate(today);
-    setToDate(today);
-    setAppliedFilters({
-      from: today,
-      to: today,
-    });
-  };
+  const reportUserLabel = reportQuery.data?.userFullName?.trim() || selectedUserLabel;
+  const activeDescription = canSearchUsers
+    ? reportUserLabel
+      ? `Showing monthly attendance for ${reportUserLabel}.`
+      : teamDescription
+    : ownDescription;
 
   return (
     <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <div>
         <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
-        <p className="mt-1 text-sm text-slate-600">
-          {isDefaultTodayView
-            ? defaultDescription
-            : rangeDescription}
-        </p>
+        <p className="mt-1 text-sm text-slate-600">{activeDescription}</p>
       </div>
 
-      <form className="grid gap-3 md:grid-cols-3" onSubmit={onApplyFilters}>
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="analytics-fromDate">
-            From Date
-          </label>
-          <input
-            id="analytics-fromDate"
-            type="date"
-            value={fromDate}
-            max={toDate || undefined}
-            onChange={(event) => setFromDate(event.target.value)}
-          />
-        </div>
+      <FilterBar
+        pageName="Attendance"
+        role={role}
+        month={month}
+        onMonthChange={setMonth}
+        selectedUser={selectedUser}
+        searchValue={searchValue}
+        onSearchValueChange={setSearchValue}
+        onUserChange={setSelectedUser}
+      />
 
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="analytics-toDate">
-            To Date
-          </label>
-          <input
-            id="analytics-toDate"
-            type="date"
-            value={toDate}
-            min={fromDate || undefined}
-            onChange={(event) => setToDate(event.target.value)}
-          />
-        </div>
+      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+        {reportUserLabel
+          ? `Viewing individual attendance for ${reportUserLabel} in ${month}.`
+          : `Viewing ${canSearchUsers ? 'team' : 'your'} attendance summary for ${month}.`}
+        <span className="ml-2 font-medium text-slate-800">
+          Effective present: {reportQuery.data?.effectivePresent ?? 0}
+        </span>
+      </div>
 
-        <div className="flex items-end gap-2">
-          <button
-            type="submit"
-            disabled={reportQuery.isFetching || hasInvalidRange}
-            className="w-full rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-70"
-          >
-            {reportQuery.isFetching ? 'Loading...' : 'Apply'}
-          </button>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-          >
-            Reset
-          </button>
-        </div>
-      </form>
-
-      {hasInvalidRange ? (
-        <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          To Date must be on or after From Date.
-        </p>
-      ) : null}
-
-      {!isDefaultTodayView ? (
-        <p className="text-sm text-slate-500">
-          Showing range:{' '}
-          {appliedFilters.from ? formatDate(appliedFilters.from) : 'Today'} to{' '}
-          {appliedFilters.to ? formatDate(appliedFilters.to) : 'Today'}
-        </p>
-      ) : null}
-
-      {reportQuery.isLoading ? (
+      {reportQuery.isLoading || reportQuery.isFetching ? (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
           Loading analytics...
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-4">
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Present</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+              Present
+            </p>
             <p className="mt-2 text-3xl font-bold text-emerald-900">
               {reportQuery.data?.present ?? 0}
             </p>
           </div>
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Half Day</p>
-            <p className="mt-2 text-3xl font-bold text-amber-900">
-              {reportQuery.data?.halfDay ?? 0}
-            </p>
-          </div>
           <div className="rounded-xl border border-rose-200 bg-rose-50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Absent</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">
+              Absent
+            </p>
             <p className="mt-2 text-3xl font-bold text-rose-900">
               {reportQuery.data?.absent ?? 0}
             </p>
           </div>
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
+              Half Day
+            </p>
+            <p className="mt-2 text-3xl font-bold text-amber-900">
+              {reportQuery.data?.halfDay ?? 0}
+            </p>
+          </div>
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total</p>
-            <p className="mt-2 text-3xl font-bold text-slate-900">{totalDays}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Total
+            </p>
+            <p className="mt-2 text-3xl font-bold text-slate-900">
+              {totalDays}
+            </p>
           </div>
         </div>
       )}

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 
-import { getLeaveLedger, getMyLeaveLedger } from '../services/leaveLedgerService';
+import { getLeaveLedger } from '../services/leaveLedgerService';
 import { searchUsers } from '../services/userService';
 import type { LeaveLedgerEntry, PaginatedResponse, Role } from '../types';
 
@@ -8,7 +8,6 @@ interface UseLeaveLedgerParams {
   role: Role | null;
   month: string;
   userId?: string;
-  search?: string;
   page?: number;
   size?: number;
 }
@@ -25,25 +24,18 @@ export const useLeaveLedger = ({
   role,
   month,
   userId,
-  search,
   page = 0,
   size = 20,
 }: UseLeaveLedgerParams) =>
   useQuery({
-    queryKey: ['leave-ledger', role, month, userId ?? null, search?.trim() ?? '', page, size],
-    queryFn: () => {
-      if (role === 'EMPLOYEE') {
-        return getMyLeaveLedger({ month, page, size });
-      }
-
-      return getLeaveLedger({
+    queryKey: ['leave-ledger', role, month, userId ?? null, page, size],
+    queryFn: () =>
+      getLeaveLedger({
         month,
         userId,
-        search,
         page,
         size,
-      });
-    },
+      }),
     enabled: hasLeaveLedgerAccess(role) && Boolean(month),
     placeholderData: (previousData?: PaginatedResponse<LeaveLedgerEntry>) => previousData,
   });

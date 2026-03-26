@@ -16,6 +16,7 @@ type AttendanceApiRecord = AttendanceRecord & {
 };
 
 type AttendanceReportApiResponse = {
+  month?: string | null;
   present?: number;
   presentCount?: number;
   totalPresent?: number;
@@ -40,14 +41,22 @@ type AttendanceReportApiResponse = {
   items?: unknown;
   content?: unknown;
   results?: unknown;
+  effectivePresent?: number;
+  userFullName?: string | null;
 };
 
 const createEmptyAttendanceReport = (): AttendanceReportSummary => ({
+  month: undefined,
   present: 0,
   halfDay: 0,
   absent: 0,
   total: 0,
+  effectivePresent: 0,
+  userFullName: null,
 });
+
+const getReportMonth = (source: Record<string, unknown>) =>
+  typeof source.month === 'string' && source.month.trim() ? source.month.trim() : undefined;
 
 const toNumber = (value: unknown) => {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -65,13 +74,15 @@ const toNumber = (value: unknown) => {
 const getSummaryTotal = (summary: AttendanceReportSummary) =>
   summary.total > 0 ? summary.total : summary.present + summary.halfDay + summary.absent;
 
+type AttendanceReportMetricKey = 'present' | 'halfDay' | 'absent' | 'total';
+
 const normalizeReportStatus = (value: string) =>
   value
     .trim()
     .toUpperCase()
     .replace(/[\s-]+/g, '_');
 
-const statusToSummaryKey: Record<string, keyof AttendanceReportSummary> = {
+const statusToSummaryKey: Record<string, AttendanceReportMetricKey> = {
   PRESENT: 'present',
   COMPLETED: 'present',
   CLOCKED_IN: 'present',
@@ -83,7 +94,7 @@ const statusToSummaryKey: Record<string, keyof AttendanceReportSummary> = {
 const readSummaryKeys = (
   source: Record<string, unknown>,
 ): AttendanceReportSummary | null => {
-  const keyMap: Record<keyof AttendanceReportSummary, string[]> = {
+  const keyMap: Record<AttendanceReportMetricKey, string[]> = {
     present: ['present', 'presentCount', 'totalPresent', 'PRESENT', 'present_count'],
     halfDay: [
       'halfDay',
@@ -101,7 +112,7 @@ const readSummaryKeys = (
   const summary = createEmptyAttendanceReport();
   let matched = false;
 
-  (Object.keys(keyMap) as (keyof AttendanceReportSummary)[]).forEach((summaryKey) => {
+  (Object.keys(keyMap) as AttendanceReportMetricKey[]).forEach((summaryKey) => {
     keyMap[summaryKey].forEach((candidateKey) => {
       if (matched && summary[summaryKey] > 0) {
         return;
@@ -115,7 +126,19 @@ const readSummaryKeys = (
     });
   });
 
-  return matched ? summary : null;
+  if (!matched) {
+    return null;
+  }
+
+  summary.effectivePresent =
+    toNumber(source.effectivePresent) ?? summary.present + (summary.halfDay * 0.5);
+  summary.userFullName =
+    typeof source.userFullName === 'string' && source.userFullName.trim()
+      ? source.userFullName.trim()
+      : null;
+  summary.month = getReportMonth(source);
+
+  return summary;
 };
 
 const countStatusEntries = (entries: unknown[]): AttendanceReportSummary | null => {
@@ -161,7 +184,13 @@ const countStatusEntries = (entries: unknown[]): AttendanceReportSummary | null 
     matched = true;
   });
 
-  return matched ? summary : null;
+  if (!matched) {
+    return null;
+  }
+
+  summary.effectivePresent = summary.present + (summary.halfDay * 0.5);
+
+  return summary;
 };
 
 const resolveBetterSummary = (
@@ -195,6 +224,7 @@ const normalizeAttendanceReport = (payload: unknown): AttendanceReportSummary =>
   }
 
   const source = payload as Record<string, unknown>;
+  const month = getReportMonth(source);
   let summary = readSummaryKeys(source);
 
   const nestedCandidateKeys = [
@@ -218,7 +248,10 @@ const normalizeAttendanceReport = (payload: unknown): AttendanceReportSummary =>
   });
 
   if (summary) {
-    return summary;
+    return {
+      ...summary,
+      month: summary.month ?? month,
+    };
   }
 
   const objectValues = Object.values(source);
@@ -228,7 +261,14 @@ const normalizeAttendanceReport = (payload: unknown): AttendanceReportSummary =>
     null,
   );
 
-  return derivedSummary ?? createEmptyAttendanceReport();
+  if (derivedSummary) {
+    return {
+      ...derivedSummary,
+      month: derivedSummary.month ?? month,
+    };
+  }
+
+  return createEmptyAttendanceReport();
 };
 
 export const normalizeAttendanceRecord = (
@@ -306,12 +346,12 @@ export const getAttendanceRecords = async (filters: AttendanceFilters = {}) => {
 };
 
 export const getAttendanceReport = async (
-  filters: AttendanceReportFilters = {},
+  filters: AttendanceReportFilters,
 ): Promise<AttendanceReportSummary> => {
   const { data } = await api.get<AttendanceReportApiResponse | unknown[]>('/attendance/report', {
     params: {
-      ...(filters.from ? { from: filters.from } : {}),
-      ...(filters.to ? { to: filters.to } : {}),
+      month: filters.month,
+      ...(filters.userId ? { userId: filters.userId } : {}),
     },
   });
 

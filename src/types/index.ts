@@ -18,6 +18,43 @@ export interface ApiErrorResponse {
   path: string;
 }
 
+export interface DownloadableFile {
+  blob: Blob;
+  fileName: string;
+}
+
+export type ImportBatchStatus =
+  | 'VALIDATING'
+  | 'PROCESSING_USERS'
+  | 'PROCESSING_ATTENDANCE'
+  | 'PROCESSING_LEAVE_LEDGER'
+  | 'RECONCILING'
+  | 'COMPLETED'
+  | 'FAILED';
+
+export interface ImportBatchErrorResponse {
+  stage: ImportBatchStatus;
+  rowNumber: number;
+  message: string;
+}
+
+export interface ImportBatchStatusResponse {
+  batchId: string;
+  fileName: string;
+  status: ImportBatchStatus;
+  uploadedAt: string | null;
+  completedAt: string | null;
+  totalRows: number;
+  uniqueUserCount: number;
+  createdUserCount: number;
+  reusedUserCount: number;
+  attendanceRecordCount: number;
+  leaveLedgerRecordCount: number;
+  errorCount: number;
+  failureMessage: string | null;
+  errors: ImportBatchErrorResponse[];
+}
+
 export interface LoginPayload {
   email: string;
   password: string;
@@ -238,15 +275,18 @@ export interface MyAttendanceFilters {
 }
 
 export interface AttendanceReportFilters {
-  from?: string;
-  to?: string;
+  month: string;
+  userId?: string;
 }
 
 export interface AttendanceReportSummary {
+  month?: string;
   present: number;
   halfDay: number;
   absent: number;
   total: number;
+  effectivePresent: number;
+  userFullName?: string | null;
 }
 
 export interface DashboardLeaveBalanceSummary {
@@ -319,6 +359,7 @@ export interface UserSearchResult {
 
 export interface LeaveLedgerEntry {
   id?: string;
+  month?: string | null;
   date: string;
   userId?: string;
   userFullName?: string | null;
@@ -336,7 +377,6 @@ export interface LeaveLedgerEntry {
 export interface LeaveLedgerFilters {
   month: string;
   userId?: string;
-  search?: string;
   page?: number;
   size?: number;
 }
@@ -348,4 +388,12 @@ export interface PaginatedResponse<T> {
   size: number;
   totalElements: number;
   totalPages: number;
+  pageable?: {
+    pageNumber?: number;
+    pageSize?: number;
+  };
+  first?: boolean;
+  last?: boolean;
+  numberOfElements?: number;
+  empty?: boolean;
 }

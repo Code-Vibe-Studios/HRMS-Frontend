@@ -24,6 +24,11 @@ const navItems: NavItem[] = [
   { label: 'Tenants', to: '/tenants', roles: ['SUPER_ADMIN'] },
   { label: 'Users', to: '/users', roles: ['ADMIN', 'HR'] },
   {
+    label: 'Bulk Upload',
+    to: '/admin/bulk-upload',
+    roles: ['ADMIN'],
+  },
+  {
     label: 'Leave Policies',
     to: '/admin/leave-policies',
     roles: ['ADMIN'],

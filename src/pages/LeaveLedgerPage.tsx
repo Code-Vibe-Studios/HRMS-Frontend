@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 
 import { useAuthStore } from '../auth/authStore';
-import AsyncUserSearchDropdown from '../components/AsyncUserSearchDropdown';
+import FilterBar from '../components/FilterBar';
 import Table from '../components/Table';
-import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useLeaveLedger } from '../hooks/useLeaveLedger';
 import type { LeaveLedgerEntry, UserSearchResult } from '../types';
 import { formatUtcDate, getMonthInputValue } from '../utils/date';
@@ -30,15 +29,14 @@ const LeaveLedgerPage = () => {
   const pageSize = 20;
 
   const canSearchEmployees = role === 'HR' || role === 'ADMIN';
-  const debouncedSearch = useDebouncedValue(searchValue.trim(), 300);
-  const appliedSearch =
-    canSearchEmployees && !selectedUser ? debouncedSearch || undefined : undefined;
+  const selectedUserId = canSearchEmployees
+    ? selectedUser?.userId ?? selectedUser?.id
+    : undefined;
 
   const ledgerQuery = useLeaveLedger({
     role,
     month,
-    userId: canSearchEmployees ? selectedUser?.id : undefined,
-    search: appliedSearch,
+    userId: selectedUserId,
     page,
     size: pageSize,
   });
@@ -153,37 +151,25 @@ const LeaveLedgerPage = () => {
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className={`grid gap-4 ${canSearchEmployees ? 'md:grid-cols-[200px_minmax(0,1fr)]' : 'md:grid-cols-[200px]'}`}>
-          <div className="space-y-1">
-            <label className="block text-sm font-medium text-slate-700" htmlFor="ledger-month">
-              Month
-            </label>
-            <input
-              id="ledger-month"
-              type="month"
-              value={month}
-              onChange={(event) => {
-                setMonth(event.target.value);
-                setPage(0);
-              }}
-            />
-          </div>
-
-          {canSearchEmployees ? (
-            <AsyncUserSearchDropdown
-              value={selectedUser}
-              searchValue={searchValue}
-              onSearchValueChange={(value) => {
-                setSearchValue(value);
-                setPage(0);
-              }}
-              onChange={(value) => {
-                setSelectedUser(value);
-                setPage(0);
-              }}
-            />
-          ) : null}
-        </div>
+        <FilterBar
+          pageName="Leave Ledger"
+          role={role}
+          month={month}
+          onMonthChange={(value) => {
+            setMonth(value);
+            setPage(0);
+          }}
+          selectedUser={selectedUser}
+          searchValue={searchValue}
+          onSearchValueChange={(value) => {
+            setSearchValue(value);
+            setPage(0);
+          }}
+          onUserChange={(value) => {
+            setSelectedUser(value);
+            setPage(0);
+          }}
+        />
       </div>
 
       {ledgerQuery.isLoading ? (
