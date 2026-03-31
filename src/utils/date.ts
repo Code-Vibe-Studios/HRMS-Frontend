@@ -1,4 +1,5 @@
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_ONLY_PATTERN = /^\d{4}-\d{2}$/;
 const TIME_ONLY_PATTERN = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
 
 const parseDateValue = (value: string) => {
@@ -40,11 +41,55 @@ export const getLocalDateInputValue = (date = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
+export const getStartOfMonthInputValue = (date = new Date()) =>
+  getLocalDateInputValue(new Date(date.getFullYear(), date.getMonth(), 1));
+
+export const addYearsToDateInputValue = (value: string, years: number) => {
+  if (!DATE_ONLY_PATTERN.test(value)) {
+    return null;
+  }
+
+  const [year, month, day] = value.split('-').map(Number);
+  const targetYear = year + years;
+  const maxDayInTargetMonth = new Date(targetYear, month, 0).getDate();
+  const targetDay = Math.min(day, maxDayInTargetMonth);
+
+  return `${targetYear}-${String(month).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+};
+
 export const getMonthInputValue = (date = new Date()) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
 
   return `${year}-${month}`;
+};
+
+export const getMonthDateRange = (monthValue: string) => {
+  if (!MONTH_ONLY_PATTERN.test(monthValue)) {
+    return null;
+  }
+
+  const [year, month] = monthValue.split('-').map(Number);
+  const fromDate = new Date(year, month - 1, 1);
+  const toDate = new Date(year, month, 0);
+
+  return {
+    fromDate: getLocalDateInputValue(fromDate),
+    toDate: getLocalDateInputValue(toDate),
+  };
+};
+
+export const formatMonthLabel = (value: string) => {
+  if (!MONTH_ONLY_PATTERN.test(value)) {
+    return value;
+  }
+
+  const [year, month] = value.split('-').map(Number);
+
+  return new Date(year, month - 1, 1).toLocaleDateString('en-IN', {
+    year: 'numeric',
+    month: 'long',
+  });
 };
 
 export const formatDate = (value: string) => {

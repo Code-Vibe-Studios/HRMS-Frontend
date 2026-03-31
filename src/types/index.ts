@@ -275,12 +275,21 @@ export interface MyAttendanceFilters {
 }
 
 export interface AttendanceReportFilters {
-  month: string;
+  fromDate: string;
+  toDate: string;
+  userId?: string;
+}
+
+export interface AttendanceExportFilters {
+  fromDate: string;
+  toDate: string;
   userId?: string;
 }
 
 export interface AttendanceReportSummary {
-  month?: string;
+  month?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
   present: number;
   halfDay: number;
   absent: number;

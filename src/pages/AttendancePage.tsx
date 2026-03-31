@@ -147,8 +147,8 @@ const AttendancePage = () => {
       {canViewOwnAnalytics ? (
         <AttendanceAnalytics
           role={role}
-          ownDescription="Review your attendance summary for the selected month."
-          emptyMessage="No attendance data for the selected month."
+          ownDescription="Review your attendance summary for the selected period."
+          emptyMessage="No attendance data for the selected period."
         />
       ) : null}
 
@@ -217,8 +217,8 @@ const AttendancePage = () => {
         <AttendanceAnalytics
           role={role}
           title="Team Attendance Analytics"
-          emptyMessage="No attendance data for the selected month."
-          teamDescription="Review the tenant-wide attendance summary for the selected month, or search for an employee to view individual attendance."
+          emptyMessage="No attendance data for the selected period."
+          teamDescription="Review the tenant-wide attendance summary for the selected period, or search for an employee to view individual attendance."
         />
       ) : null}
     </section>
