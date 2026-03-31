@@ -2,10 +2,12 @@ import axios from 'axios';
 
 import api from '../api/axios';
 import type {
+  AttendanceExportFilters,
   AttendanceFilters,
   AttendanceRecord,
   AttendanceReportFilters,
   AttendanceReportSummary,
+  DownloadableFile,
   MyAttendanceFilters,
 } from '../types';
 import { getLocalDateInputValue } from '../utils/date';
@@ -17,6 +19,8 @@ type AttendanceApiRecord = AttendanceRecord & {
 
 type AttendanceReportApiResponse = {
   month?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
   present?: number;
   presentCount?: number;
   totalPresent?: number;
@@ -45,8 +49,12 @@ type AttendanceReportApiResponse = {
   userFullName?: string | null;
 };
 
+const DEFAULT_ATTENDANCE_EXPORT_FILE_NAME = 'attendance-report.xlsx';
+
 const createEmptyAttendanceReport = (): AttendanceReportSummary => ({
-  month: undefined,
+  month: null,
+  fromDate: null,
+  toDate: null,
   present: 0,
   halfDay: 0,
   absent: 0,
@@ -55,8 +63,14 @@ const createEmptyAttendanceReport = (): AttendanceReportSummary => ({
   userFullName: null,
 });
 
-const getReportMonth = (source: Record<string, unknown>) =>
-  typeof source.month === 'string' && source.month.trim() ? source.month.trim() : undefined;
+const getOptionalStringValue = (value: unknown) =>
+  typeof value === 'string' && value.trim() ? value.trim() : null;
+
+const getReportMonth = (source: Record<string, unknown>) => getOptionalStringValue(source.month);
+const getReportFromDate = (source: Record<string, unknown>) =>
+  getOptionalStringValue(source.fromDate);
+const getReportToDate = (source: Record<string, unknown>) =>
+  getOptionalStringValue(source.toDate);
 
 const toNumber = (value: unknown) => {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -132,11 +146,10 @@ const readSummaryKeys = (
 
   summary.effectivePresent =
     toNumber(source.effectivePresent) ?? summary.present + (summary.halfDay * 0.5);
-  summary.userFullName =
-    typeof source.userFullName === 'string' && source.userFullName.trim()
-      ? source.userFullName.trim()
-      : null;
+  summary.userFullName = getOptionalStringValue(source.userFullName);
   summary.month = getReportMonth(source);
+  summary.fromDate = getReportFromDate(source);
+  summary.toDate = getReportToDate(source);
 
   return summary;
 };
@@ -225,6 +238,8 @@ const normalizeAttendanceReport = (payload: unknown): AttendanceReportSummary =>
 
   const source = payload as Record<string, unknown>;
   const month = getReportMonth(source);
+  const fromDate = getReportFromDate(source);
+  const toDate = getReportToDate(source);
   let summary = readSummaryKeys(source);
 
   const nestedCandidateKeys = [
@@ -251,6 +266,8 @@ const normalizeAttendanceReport = (payload: unknown): AttendanceReportSummary =>
     return {
       ...summary,
       month: summary.month ?? month,
+      fromDate: summary.fromDate ?? fromDate,
+      toDate: summary.toDate ?? toDate,
     };
   }
 
@@ -265,6 +282,8 @@ const normalizeAttendanceReport = (payload: unknown): AttendanceReportSummary =>
     return {
       ...derivedSummary,
       month: derivedSummary.month ?? month,
+      fromDate: derivedSummary.fromDate ?? fromDate,
+      toDate: derivedSummary.toDate ?? toDate,
     };
   }
 
@@ -289,6 +308,24 @@ const normalizeAttendanceRecords = (records: AttendanceApiRecord[]) =>
   records
     .map((record) => normalizeAttendanceRecord(record))
     .filter((record): record is AttendanceRecord => Boolean(record));
+
+const getFileNameFromContentDisposition = (headerValue?: string | null) => {
+  if (!headerValue) {
+    return null;
+  }
+
+  const utf8Match = headerValue.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1]).replace(/"/g, '');
+    } catch {
+      return utf8Match[1].replace(/"/g, '');
+    }
+  }
+
+  const filenameMatch = headerValue.match(/filename="?([^"]+)"?/i);
+  return filenameMatch?.[1]?.trim() || null;
+};
 
 export const getMyAttendance = async (filters: MyAttendanceFilters = {}) => {
   const { data } = await api.get<AttendanceApiRecord[]>('/attendance/me', {
@@ -350,12 +387,28 @@ export const getAttendanceReport = async (
 ): Promise<AttendanceReportSummary> => {
   const { data } = await api.get<AttendanceReportApiResponse | unknown[]>('/attendance/report', {
     params: {
-      month: filters.month,
+      fromDate: filters.fromDate,
+      toDate: filters.toDate,
       ...(filters.userId ? { userId: filters.userId } : {}),
     },
   });
 
   return normalizeAttendanceReport(data);
+};
+
+export const exportAttendanceReport = async (
+  filters: AttendanceExportFilters,
+): Promise<DownloadableFile> => {
+  const response = await api.post<Blob>('/attendance/export', filters, {
+    responseType: 'blob',
+  });
+
+  return {
+    blob: response.data,
+    fileName:
+      getFileNameFromContentDisposition(response.headers['content-disposition']) ??
+      DEFAULT_ATTENDANCE_EXPORT_FILE_NAME,
+  };
 };
 
 const getAttendanceSummary = async (path: string) => {
