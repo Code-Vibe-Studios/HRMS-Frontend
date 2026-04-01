@@ -50,6 +50,6 @@ export const getProfile = async () => {
 };
 
 export const updateProfilePassword = async (payload: ChangePasswordPayload) => {
-  const { data } = await api.put('/profile/password', payload);
+  const { data } = await api.post('/auth/change-password', payload);
   return data;
 };
