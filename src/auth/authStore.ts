@@ -28,6 +28,7 @@ interface AuthStore {
   hasHydrated: boolean;
   setHasHydrated: (value: boolean) => void;
   setAuth: (auth: LoginResponse) => void;
+  requirePasswordChange: () => void;
   setPasswordResetComplete: () => void;
   setProfileDetails: (payload: {
     email: string;
@@ -69,6 +70,7 @@ export const useAuthStore = create<AuthStore>()(
           fullName: auth.fullName ?? auth.name ?? null,
           designation: auth.designation ?? null,
         }),
+      requirePasswordChange: () => set({ mustChangePassword: true }),
       setPasswordResetComplete: () => set({ mustChangePassword: false }),
       setProfileDetails: (payload) =>
         set({

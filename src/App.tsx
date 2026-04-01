@@ -6,13 +6,13 @@ import ProtectedRoute from './components/ProtectedRoute';
 import RoleGuard from './components/RoleGuard';
 import AttendancePage from './pages/AttendancePage';
 import BulkUploadPage from './pages/BulkUploadPage';
+import ChangePasswordPage from './pages/ChangePasswordPage';
 import DashboardPage from './pages/DashboardPage';
 import LeavesPage from './pages/LeavesPage';
 import LeaveLedgerPage from './pages/LeaveLedgerPage';
 import LeavePoliciesPage from './pages/LeavePoliciesPage';
 import LoginPage from './pages/LoginPage';
 import ProfilePage from './pages/ProfilePage';
-import ResetPasswordPage from './pages/ResetPasswordPage';
 import SuperAdminDashboardPage from './pages/SuperAdminDashboardPage';
 import TenantPage from './pages/TenantPage';
 import UsersPage from './pages/UsersPage';
@@ -30,7 +30,7 @@ const HomeRedirect = () => {
 
   return (
     <Navigate
-      to={isAuthenticated ? (mustChangePassword ? '/reset-password' : getDefaultRouteForRole(role)) : '/login'}
+      to={isAuthenticated ? (mustChangePassword ? '/change-password' : getDefaultRouteForRole(role)) : '/login'}
       replace
     />
   );
@@ -48,7 +48,7 @@ const NotFoundRedirect = () => {
 
   return (
     <Navigate
-      to={isAuthenticated ? (mustChangePassword ? '/reset-password' : getDefaultRouteForRole(role)) : '/login'}
+      to={isAuthenticated ? (mustChangePassword ? '/change-password' : getDefaultRouteForRole(role)) : '/login'}
       replace
     />
   );
@@ -60,7 +60,8 @@ const App = () => {
       <Route path="/login" element={<LoginPage />} />
 
       <Route element={<ProtectedRoute />}>
-        <Route path="reset-password" element={<ResetPasswordPage />} />
+        <Route path="change-password" element={<ChangePasswordPage />} />
+        <Route path="reset-password" element={<Navigate to="/change-password" replace />} />
 
         <Route element={<Layout />}>
           <Route index element={<HomeRedirect />} />

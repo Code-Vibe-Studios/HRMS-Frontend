@@ -24,11 +24,19 @@ import { getUserPrimaryLabel } from '../utils/user';
 
 const formRoleSchema = z.enum(['ADMIN', 'HR', 'EMPLOYEE']);
 const isPastOrPresentDate = (value: string) => !value || value <= getLocalDateInputValue();
+const passwordStrengthPattern =
+  /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 
 const createUserSchema = z.object({
   fullName: z.string().trim().min(2, 'Full name is required.'),
   email: z.string().email('Enter a valid email address.'),
-  password: z.string().min(8, 'Password should be at least 8 characters.'),
+  password: z
+    .string()
+    .trim()
+    .refine(
+      (value) => !value || passwordStrengthPattern.test(value),
+      'If provided, password must have at least 8 characters, 1 uppercase letter, 1 number, and 1 special character.',
+    ),
   role: formRoleSchema,
   joiningDate: z
     .string()
@@ -129,7 +137,7 @@ const UsersPage = () => {
   const createMutation = useMutation({
     mutationFn: (payload: CreateUserPayload) => createUser(payload),
     onSuccess: () => {
-      toast.success('User created successfully.');
+      toast.success('User created successfully. Credentials email will be sent asynchronously.');
       createForm.reset();
       setCreateModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -200,6 +208,7 @@ const UsersPage = () => {
     createMutation.mutate({
       ...values,
       fullName: values.fullName.trim(),
+      password: values.password.trim() ? values.password.trim() : undefined,
       joiningDate: values.joiningDate?.trim() ? values.joiningDate : undefined,
     });
   };
@@ -430,7 +439,7 @@ const UsersPage = () => {
 
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="create-password">
-              Password
+              Password (Optional)
             </label>
             <input
               id="create-password"
@@ -441,7 +450,12 @@ const UsersPage = () => {
               <p className="mt-1 text-xs text-rose-600">
                 {createForm.formState.errors.password.message}
               </p>
-            ) : null}
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">
+                Leave blank to auto-generate a temporary password. New users will be
+                forced to change it on first login.
+              </p>
+            )}
           </div>
 
           <div>

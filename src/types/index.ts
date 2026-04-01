@@ -120,7 +120,7 @@ export interface HrUserOption {
 export interface CreateUserPayload {
   fullName: string;
   email: string;
-  password: string;
+  password?: string;
   role: Exclude<Role, 'SUPER_ADMIN'>;
   designation: string;
   joiningDate?: string;

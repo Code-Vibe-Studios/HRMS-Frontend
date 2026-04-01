@@ -7,12 +7,19 @@ import { z } from 'zod';
 import { updateProfilePassword } from '../services/profileService';
 import { getErrorMessage } from '../utils/error';
 
+const passwordStrengthPattern =
+  /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+
 const passwordSchema = z
   .object({
     oldPassword: z.string().min(1, 'Old password is required.'),
     newPassword: z
       .string()
-      .min(8, 'New password should be at least 8 characters.'),
+      .min(8, 'New password should be at least 8 characters.')
+      .regex(
+        passwordStrengthPattern,
+        'Use at least 8 characters with 1 uppercase letter, 1 number, and 1 special character.',
+      ),
     confirmPassword: z.string().min(1, 'Confirm your new password.'),
   })
   .refine((value) => value.newPassword === value.confirmPassword, {
@@ -96,7 +103,12 @@ const PasswordChangeForm = ({
         <input id="newPassword" type="password" {...register('newPassword')} />
         {errors.newPassword ? (
           <p className="mt-1 text-xs text-rose-600">{errors.newPassword.message}</p>
-        ) : null}
+        ) : (
+          <p className="mt-1 text-xs text-slate-500">
+            Minimum 8 characters with 1 uppercase letter, 1 number, and 1 special
+            character.
+          </p>
+        )}
       </div>
 
       <div>
