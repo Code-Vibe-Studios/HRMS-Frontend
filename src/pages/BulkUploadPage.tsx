@@ -321,6 +321,18 @@ const BulkUploadPage = () => {
             ))}
           </div>
         </div>
+
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">
+            Upload Notes
+          </p>
+          <p className="mt-3 text-sm font-medium text-amber-950">
+            Max 100 users per upload.
+          </p>
+          <p className="mt-1 text-sm font-medium text-amber-950">
+            Duplicate emails are not allowed.
+          </p>
+        </div>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">

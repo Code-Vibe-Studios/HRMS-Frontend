@@ -14,6 +14,8 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
   const isAuthenticated = useAuthStore(hasValidSession);
   const role = useAuthStore((state) => state.role);
   const mustChangePassword = useAuthStore((state) => state.mustChangePassword);
+  const isChangePasswordPath =
+    location.pathname === '/change-password' || location.pathname === '/reset-password';
 
   if (!hasHydrated) {
     return (
@@ -27,11 +29,11 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  if (mustChangePassword && location.pathname !== '/reset-password') {
-    return <Navigate to="/reset-password" replace />;
+  if (mustChangePassword && !isChangePasswordPath) {
+    return <Navigate to="/change-password" replace />;
   }
 
-  if (!mustChangePassword && location.pathname === '/reset-password') {
+  if (!mustChangePassword && isChangePasswordPath) {
     return <Navigate to={getDefaultRouteForRole(role)} replace />;
   }
 

@@ -84,7 +84,7 @@ const LoginPage = () => {
       toast.success('Login successful.');
 
       if (requiresPasswordReset) {
-        navigate('/reset-password', { replace: true });
+        navigate('/change-password', { replace: true });
         return;
       }
 
@@ -135,7 +135,7 @@ const LoginPage = () => {
   if (isAuthenticated) {
     return (
       <Navigate
-        to={mustChangePassword ? '/reset-password' : getDefaultRouteForRole(role)}
+        to={mustChangePassword ? '/change-password' : getDefaultRouteForRole(role)}
         replace
       />
     );
