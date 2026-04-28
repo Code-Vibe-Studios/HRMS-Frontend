@@ -15,6 +15,7 @@ import LoginPage from './pages/LoginPage';
 import ProfilePage from './pages/ProfilePage';
 import SuperAdminDashboardPage from './pages/SuperAdminDashboardPage';
 import TenantPage from './pages/TenantPage';
+import TenantUsersPage from './pages/TenantUsersPage';
 import UsersPage from './pages/UsersPage';
 import { getDefaultRouteForRole } from './utils/role';
 
@@ -80,6 +81,15 @@ const App = () => {
             element={
               <RoleGuard allowedRoles={['SUPER_ADMIN']}>
                 <SuperAdminDashboardPage />
+              </RoleGuard>
+            }
+          />
+
+          <Route
+            path="super-admin/tenants/:tenantId/users"
+            element={
+              <RoleGuard allowedRoles={['SUPER_ADMIN']}>
+                <TenantUsersPage />
               </RoleGuard>
             }
           />

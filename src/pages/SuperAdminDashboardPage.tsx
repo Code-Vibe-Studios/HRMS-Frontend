@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 import { useAuthStore } from '../auth/authStore';
@@ -8,23 +9,69 @@ import Table from '../components/Table';
 import {
   getSuperAdminStats,
   getSuperAdminTenants,
-  getUsersByTenant,
+  updateTenantStatus,
 } from '../services/superAdminService';
-import type { Role, SuperAdminTenantAnalytics } from '../types';
+import type { SuperAdminTenantAnalytics, TenantStatus } from '../types';
 import { getErrorMessage } from '../utils/error';
-import { getUserPrimaryLabel } from '../utils/user';
 
-const roleFilters: Array<Role | 'ALL'> = ['ALL', 'ADMIN', 'HR', 'EMPLOYEE'];
-const USERS_PAGE_SIZE = 20;
+type TenantAction = 'ACTIVATE' | 'DEACTIVATE' | 'DELETE';
+
+const tenantStatusLabel: Record<TenantStatus, string> = {
+  ACTIVE: '🟢 ACTIVE',
+  INACTIVE: '🟡 INACTIVE',
+  DELETED: '🔴 DELETED',
+};
+
+const tenantStatusClass: Record<TenantStatus, string> = {
+  ACTIVE: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
+  INACTIVE: 'bg-amber-50 text-amber-800 ring-amber-100',
+  DELETED: 'bg-rose-50 text-rose-700 ring-rose-100',
+};
+
+const normalizeTenantStatus = (status: SuperAdminTenantAnalytics['status']): TenantStatus => {
+  if (status === 'INACTIVE' || status === 'DELETED') {
+    return status;
+  }
+
+  return 'ACTIVE';
+};
+
+const dashboardSkeletonItems = ['stats-1', 'stats-2', 'stats-3'];
+const tableSkeletonRows = ['row-1', 'row-2', 'row-3', 'row-4'];
+
+const SuperAdminDashboardSkeleton = () => (
+  <div className="space-y-4">
+    <div className="grid gap-4 md:grid-cols-3">
+      {dashboardSkeletonItems.map((item) => (
+        <div key={item} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="h-3 w-28 animate-pulse rounded bg-slate-200" />
+          <div className="mt-4 h-8 w-20 animate-pulse rounded bg-slate-200" />
+        </div>
+      ))}
+    </div>
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="h-5 w-40 animate-pulse rounded bg-slate-200" />
+      <div className="mt-5 space-y-3">
+        {tableSkeletonRows.map((item) => (
+          <div key={item} className="grid grid-cols-4 gap-4">
+            <div className="h-4 animate-pulse rounded bg-slate-200" />
+            <div className="h-4 animate-pulse rounded bg-slate-200" />
+            <div className="h-4 animate-pulse rounded bg-slate-200" />
+            <div className="h-4 animate-pulse rounded bg-slate-200" />
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+);
 
 const SuperAdminDashboardPage = () => {
+  const queryClient = useQueryClient();
   const role = useAuthStore((state) => state.role);
-
-  const [selectedTenant, setSelectedTenant] = useState<SuperAdminTenantAnalytics | null>(
-    null,
-  );
-  const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
-  const [page, setPage] = useState(0);
+  const [confirmation, setConfirmation] = useState<{
+    action: Extract<TenantAction, 'DEACTIVATE' | 'DELETE'>;
+    tenant: SuperAdminTenantAnalytics;
+  } | null>(null);
 
   const statsQuery = useQuery({
     queryKey: ['super-admin', 'stats'],
@@ -38,15 +85,24 @@ const SuperAdminDashboardPage = () => {
     enabled: role === 'SUPER_ADMIN',
   });
 
-  const tenantUsersQuery = useQuery({
-    queryKey: ['super-admin', 'tenant-users', selectedTenant?.tenantId, page],
-    queryFn: () =>
-      getUsersByTenant({
-        tenantId: selectedTenant?.tenantId || '',
-        page,
-        size: USERS_PAGE_SIZE,
-      }),
-    enabled: Boolean(selectedTenant?.tenantId),
+  const tenantStatusMutation = useMutation({
+    mutationFn: updateTenantStatus,
+    onSuccess: (_data, variables) => {
+      const message =
+        variables.status === 'ACTIVE'
+          ? 'Tenant activated.'
+          : variables.status === 'INACTIVE'
+            ? 'Tenant deactivated.'
+            : 'Tenant deleted.';
+
+      toast.success(message);
+      setConfirmation(null);
+      queryClient.invalidateQueries({ queryKey: ['super-admin', 'tenants'] });
+      queryClient.invalidateQueries({ queryKey: ['super-admin', 'stats'] });
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error));
+    },
   });
 
   useEffect(() => {
@@ -61,28 +117,55 @@ const SuperAdminDashboardPage = () => {
     }
   }, [tenantsQuery.error]);
 
-  useEffect(() => {
-    if (tenantUsersQuery.error) {
-      toast.error(getErrorMessage(tenantUsersQuery.error));
-    }
-  }, [tenantUsersQuery.error]);
-
   const tenants = tenantsQuery.data ?? [];
   const summary = statsQuery.data;
+  const isLoading = statsQuery.isLoading || tenantsQuery.isLoading;
 
-  const filteredUsers = useMemo(() => {
-    const users = tenantUsersQuery.data?.users ?? [];
-    if (roleFilter === 'ALL') {
-      return users;
+  const handleTenantAction = (
+    tenant: SuperAdminTenantAnalytics,
+    action: TenantAction,
+  ) => {
+    const status = normalizeTenantStatus(tenant.status);
+
+    if (status === 'DELETED') {
+      return;
     }
 
-    return users.filter((user) => user.role === roleFilter);
-  }, [roleFilter, tenantUsersQuery.data?.users]);
+    if (action === 'ACTIVATE') {
+      if (status !== 'INACTIVE') {
+        return;
+      }
+      tenantStatusMutation.mutate({ tenantId: tenant.tenantId, status: 'ACTIVE' });
+      return;
+    }
 
-  const currentPage = tenantUsersQuery.data?.page ?? 0;
-  const totalPages = tenantUsersQuery.data?.totalPages ?? 1;
-  const canPrev = currentPage > 0;
-  const canNext = currentPage + 1 < totalPages;
+    if (action === 'DEACTIVATE' && status === 'ACTIVE') {
+      setConfirmation({ action, tenant });
+      return;
+    }
+
+    if (action === 'DELETE' && status === 'ACTIVE') {
+      setConfirmation({ action, tenant });
+    }
+  };
+
+  const confirmTenantAction = () => {
+    if (!confirmation) {
+      return;
+    }
+
+    tenantStatusMutation.mutate({
+      tenantId: confirmation.tenant.tenantId,
+      status: confirmation.action === 'DEACTIVATE' ? 'INACTIVE' : 'DELETED',
+    });
+  };
+
+  const confirmationTitle =
+    confirmation?.action === 'DEACTIVATE' ? 'Deactivate Tenant' : 'Delete Tenant';
+  const confirmationMessage =
+    confirmation?.action === 'DEACTIVATE'
+      ? 'All users including admins will lose access immediately.'
+      : 'This will permanently mark tenant as deleted. Data will not be removed.';
 
   return (
     <section className="space-y-6">
@@ -93,13 +176,9 @@ const SuperAdminDashboardPage = () => {
         </p>
       </div>
 
-      {statsQuery.isLoading || tenantsQuery.isLoading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-sm">
-          Loading analytics...
-        </div>
-      ) : null}
+      {isLoading ? <SuperAdminDashboardSkeleton /> : null}
 
-      {summary ? (
+      {!isLoading && summary ? (
         <div className="grid gap-4 md:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -124,165 +203,170 @@ const SuperAdminDashboardPage = () => {
         </div>
       ) : null}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold text-slate-900">Tenants Overview</h3>
-        <div className="mt-4">
-          <Table
-            data={tenants}
-            rowKey={(tenant) => tenant.tenantId}
-            emptyMessage="No tenant analytics available."
-            columns={[
-              {
-                key: 'tenantName',
-                header: 'Tenant Name',
-                render: (tenant) => tenant.tenantName,
-              },
-              {
-                key: 'tenantCode',
-                header: 'Tenant Code',
-                render: (tenant) => tenant.tenantCode,
-              },
-              {
-                key: 'totalUsers',
-                header: 'Total Users',
-                render: (tenant) => tenant.totalUsers,
-              },
-              {
-                key: 'adminCount',
-                header: 'Admins',
-                render: (tenant) => tenant.adminCount,
-              },
-              {
-                key: 'hrCount',
-                header: 'HR',
-                render: (tenant) => tenant.hrCount,
-              },
-              {
-                key: 'employeeCount',
-                header: 'Employees',
-                render: (tenant) => tenant.employeeCount,
-              },
-              {
-                key: 'actions',
-                header: 'Drill-down',
-                render: (tenant) => (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRoleFilter('ALL');
-                      setPage(0);
-                      setSelectedTenant(tenant);
-                    }}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                  >
-                    View Users
-                  </button>
-                ),
-              },
-            ]}
-          />
+      {!isLoading ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h3 className="text-lg font-semibold text-slate-900">Tenants Overview</h3>
+          <div className="mt-4">
+            <Table
+              data={tenants}
+              rowKey={(tenant) => tenant.tenantId}
+              emptyMessage="No tenant analytics available."
+              columns={[
+                {
+                  key: 'tenantName',
+                  header: 'Tenant Name',
+                  render: (tenant) => (
+                    <div>
+                      <p className="font-medium text-slate-900">{tenant.tenantName}</p>
+                      <p className="text-xs text-slate-500">{tenant.tenantId}</p>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'tenantCode',
+                  header: 'Tenant Code',
+                  render: (tenant) => tenant.tenantCode,
+                },
+                {
+                  key: 'status',
+                  header: 'Status',
+                  render: (tenant) => {
+                    const status = normalizeTenantStatus(tenant.status);
+
+                    return (
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${tenantStatusClass[status]}`}
+                      >
+                        {tenantStatusLabel[status]}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'totalUsers',
+                  header: 'Total Users',
+                  render: (tenant) => (
+                    <Link
+                      to={`/super-admin/tenants/${tenant.tenantId}/users`}
+                      state={{ tenant }}
+                      className="font-semibold text-teal-700 hover:text-teal-800 hover:underline"
+                    >
+                      {tenant.totalUsers}
+                    </Link>
+                  ),
+                },
+                {
+                  key: 'adminCount',
+                  header: 'Admins',
+                  render: (tenant) => tenant.adminCount,
+                },
+                {
+                  key: 'hrCount',
+                  header: 'HR',
+                  render: (tenant) => tenant.hrCount,
+                },
+                {
+                  key: 'employeeCount',
+                  header: 'Employees',
+                  render: (tenant) => tenant.employeeCount,
+                },
+                {
+                  key: 'actions',
+                  header: 'Actions',
+                  render: (tenant) => {
+                    const status = normalizeTenantStatus(tenant.status);
+                    const isUpdating =
+                      tenantStatusMutation.isPending &&
+                      tenantStatusMutation.variables?.tenantId === tenant.tenantId;
+
+                    if (status === 'DELETED') {
+                      return (
+                        <button
+                          type="button"
+                          disabled
+                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-400"
+                        >
+                          No actions
+                        </button>
+                      );
+                    }
+
+                    if (status === 'INACTIVE') {
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => handleTenantAction(tenant, 'ACTIVATE')}
+                          disabled={isUpdating}
+                          className="rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-70"
+                        >
+                          {isUpdating ? 'Activating...' : 'Activate'}
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleTenantAction(tenant, 'DEACTIVATE')}
+                          disabled={isUpdating}
+                          className="rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-70"
+                        >
+                          Deactivate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTenantAction(tenant, 'DELETE')}
+                          disabled={isUpdating}
+                          className="rounded-lg bg-rose-100 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-200 disabled:cursor-not-allowed disabled:opacity-70"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    );
+                  },
+                },
+              ]}
+            />
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <Modal
-        title={
-          selectedTenant
-            ? `Users in ${selectedTenant.tenantName} (${selectedTenant.tenantCode})`
-            : 'Users by Tenant'
-        }
-        isOpen={Boolean(selectedTenant)}
-        onClose={() => {
-          setSelectedTenant(null);
-          setPage(0);
-        }}
+        title={confirmationTitle}
+        isOpen={Boolean(confirmation)}
+        onClose={() => setConfirmation(null)}
+        closable={!tenantStatusMutation.isPending}
       >
-        {selectedTenant ? (
-          <div className="space-y-4">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="role-filter">
-                Filter by Role
-              </label>
-              <select
-                id="role-filter"
-                value={roleFilter}
-                onChange={(event) => {
-                  setPage(0);
-                  setRoleFilter(event.target.value as Role | 'ALL');
-                }}
-              >
-                {roleFilters.map((filterRole) => (
-                  <option key={filterRole} value={filterRole}>
-                    {filterRole}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {tenantUsersQuery.isLoading ? (
-              <p className="text-sm text-slate-600">Loading tenant users...</p>
-            ) : (
-              <>
-                <Table
-                  data={filteredUsers}
-                  rowKey={(user) => user.userId || user.id || user.email}
-                  emptyMessage="No users for selected role."
-                  columns={[
-                    {
-                      key: 'fullName',
-                      header: 'Full Name',
-                      render: (user) => (
-                        <div>
-                          <p className="font-medium text-slate-900">{getUserPrimaryLabel(user)}</p>
-                          <p className="text-xs text-slate-500">{user.userId || user.id || '--'}</p>
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'email',
-                      header: 'Email',
-                      render: (user) => user.email,
-                    },
-                    {
-                      key: 'role',
-                      header: 'Role',
-                      render: (user) => user.role,
-                    },
-                    {
-                      key: 'designation',
-                      header: 'Designation',
-                      render: (user) => user.designation,
-                    },
-                  ]}
-                />
-
-                <div className="flex items-center justify-between pt-1">
-                  <p className="text-xs text-slate-500">
-                    Showing {filteredUsers.length} user(s) on page {currentPage + 1} of{' '}
-                    {totalPages}
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPage((prev) => Math.max(0, prev - 1))}
-                      disabled={!canPrev || tenantUsersQuery.isFetching}
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPage((prev) => prev + 1)}
-                      disabled={!canNext || tenantUsersQuery.isFetching}
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
+        <div className="space-y-4 text-sm text-slate-700">
+          <p>{confirmationMessage}</p>
+          {confirmation ? (
+            <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              <span className="block font-semibold text-slate-700">
+                {confirmation.tenant.tenantName}
+              </span>
+              <span>{confirmation.tenant.tenantCode}</span>
+            </p>
+          ) : null}
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setConfirmation(null)}
+              disabled={tenantStatusMutation.isPending}
+              className="w-1/2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={confirmTenantAction}
+              disabled={tenantStatusMutation.isPending}
+              className="w-1/2 rounded-lg bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {tenantStatusMutation.isPending ? 'Saving...' : 'Confirm'}
+            </button>
           </div>
-        ) : null}
+        </div>
       </Modal>
     </section>
   );

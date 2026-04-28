@@ -1,5 +1,9 @@
 export type Role = 'SUPER_ADMIN' | 'ADMIN' | 'HR' | 'EMPLOYEE';
 
+export type TenantStatus = 'ACTIVE' | 'INACTIVE' | 'DELETED';
+
+export type UserStatus = 'ACTIVE' | 'INACTIVE';
+
 export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export type AttendanceDayStatus =
@@ -91,10 +95,14 @@ export interface Tenant {
   id: string;
   name: string;
   tenantCode?: string;
+  status?: TenantStatus;
   adminUserId?: string;
   adminEmail?: string;
   databaseName?: string;
   createdAt?: string;
+  updatedAt?: string | null;
+  deactivatedAt?: string | null;
+  deletedAt?: string | null;
 }
 
 export interface User {
@@ -337,6 +345,7 @@ export interface SuperAdminTenantAnalytics {
   tenantId: string;
   tenantName: string;
   tenantCode: string;
+  status: TenantStatus;
   totalUsers: number;
   adminCount: number;
   hrCount: number;
@@ -345,11 +354,13 @@ export interface SuperAdminTenantAnalytics {
 
 export interface TenantUserSummary {
   id?: string;
+  employeeId?: string;
   userId?: string;
   email: string;
   fullName?: string | null;
   name?: string | null;
   role: Role;
+  status: UserStatus;
   designation: string;
   tenantId?: string;
   joiningDate?: string | null;
@@ -394,7 +405,8 @@ export interface PaginatedResponse<T> {
   content: T[];
   page?: number;
   number?: number;
-  size: number;
+  currentPage?: number;
+  size?: number;
   totalElements: number;
   totalPages: number;
   pageable?: {
