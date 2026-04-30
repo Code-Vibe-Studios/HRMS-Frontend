@@ -25,6 +25,7 @@ const normalizeLoginResponse = (data: LoginResponse): LoginResponse => {
   const token = normalizeToken(data.token ?? data.jwt ?? data.accessToken);
   const userId = data.userId ?? data.id;
   const role = normalizeRole(typeof data.role === 'string' ? data.role : undefined);
+  const tenantLogoUrl = data.tenantLogoUrl ?? data.logoUrl ?? data.companyLogoUrl ?? null;
 
   if (!token || !userId || !role || !data.email) {
     throw new Error('Login response is missing required session fields.');
@@ -39,6 +40,7 @@ const normalizeLoginResponse = (data: LoginResponse): LoginResponse => {
     tenantId: data.tenantId ?? null,
     databaseName: data.databaseName ?? null,
     isFirstLogin: Boolean(data.isFirstLogin),
+    tenantLogoUrl,
   };
 };
 

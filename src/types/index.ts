@@ -81,6 +81,9 @@ export interface LoginResponse {
   mustChangePassword?: boolean;
   designation?: string | null;
   tenantCode?: string | null;
+  tenantLogoUrl?: string | null;
+  logoUrl?: string | null;
+  companyLogoUrl?: string | null;
 }
 
 export interface TenantCreatePayload {
@@ -89,6 +92,7 @@ export interface TenantCreatePayload {
   adminEmail: string;
   adminPassword: string;
   adminDesignation: string;
+  logo?: File | null;
 }
 
 export interface Tenant {
@@ -96,6 +100,9 @@ export interface Tenant {
   name: string;
   tenantCode?: string;
   status?: TenantStatus;
+  logoUrl?: string | null;
+  tenantLogoUrl?: string | null;
+  companyLogoUrl?: string | null;
   adminUserId?: string;
   adminEmail?: string;
   databaseName?: string;
@@ -346,6 +353,9 @@ export interface SuperAdminTenantAnalytics {
   tenantName: string;
   tenantCode: string;
   status: TenantStatus;
+  logoUrl?: string | null;
+  tenantLogoUrl?: string | null;
+  companyLogoUrl?: string | null;
   totalUsers: number;
   adminCount: number;
   hrCount: number;
@@ -364,7 +374,14 @@ export interface TenantUserSummary {
   designation: string;
   tenantId?: string;
   joiningDate?: string | null;
+  isFirstLogin?: boolean;
   createdAt?: string;
+}
+
+export interface ResetTenantUserPasswordResponse {
+  message: string;
+  temporaryPassword: string;
+  user: TenantUserSummary;
 }
 
 export interface UserSearchResult {

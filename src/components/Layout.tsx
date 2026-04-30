@@ -56,6 +56,7 @@ const Layout = () => {
   const fullName = useAuthStore((state) => state.fullName);
   const email = useAuthStore((state) => state.email);
   const tenantCode = useAuthStore((state) => state.tenantCode);
+  const tenantLogoUrl = useAuthStore((state) => state.tenantLogoUrl);
   const databaseName = useAuthStore((state) => state.databaseName);
   const logout = useAuthStore((state) => state.clearAuth);
 
@@ -127,6 +128,17 @@ const Layout = () => {
         </aside>
 
         <main className="flex-1 px-4 py-6 md:px-8 md:py-8">
+          {tenantLogoUrl ? (
+            <div className="mb-4 flex justify-end">
+              <div className="flex h-14 min-w-24 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 shadow-sm">
+                <img
+                  src={tenantLogoUrl}
+                  alt={tenantCode ? `${tenantCode} logo` : 'Tenant logo'}
+                  className="max-h-10 max-w-40 object-contain"
+                />
+              </div>
+            </div>
+          ) : null}
           <Outlet />
         </main>
       </div>

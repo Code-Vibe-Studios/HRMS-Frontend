@@ -3,11 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
+import Modal from '../components/Modal';
 import Table from '../components/Table';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import {
+  getTenantUserProfile,
   getSuperAdminTenants,
   getUsersByTenant,
+  resetTenantUserPassword,
   updateTenantUserStatus,
 } from '../services/superAdminService';
 import type { Role, SuperAdminTenantAnalytics, TenantUserSummary, UserStatus } from '../types';
@@ -56,8 +59,8 @@ const readStatusFilter = (value: string | null): UserStatus | 'ALL' =>
     ? (value as UserStatus | 'ALL')
     : 'ALL';
 
-const getUserIdentifier = (user: TenantUserSummary) =>
-  user.employeeId ?? user.userId ?? user.id ?? user.email;
+const getUserIdentifier = (user: TenantUserSummary | null | undefined) =>
+  user?.employeeId ?? user?.userId ?? user?.id ?? user?.email ?? '';
 
 const TenantUsersSkeleton = () => (
   <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -99,6 +102,12 @@ const TenantUsersPage = () => {
   const roleFilter = readRoleFilter(searchParams.get('role'));
   const statusFilter = readStatusFilter(searchParams.get('status'));
   const selectedProfileId = searchParams.get('profile');
+  const [activationPassword, setActivationPassword] = useState<{
+    label: string;
+    email?: string | null;
+    temporaryPassword: string;
+    message: string;
+  } | null>(null);
 
   const updateParams = (updates: Record<string, string | number | null>) => {
     setSearchParams((current) => {
@@ -161,12 +170,69 @@ const TenantUsersPage = () => {
     enabled: Boolean(tenantId),
   });
 
-  const userStatusMutation = useMutation({
-    mutationFn: updateTenantUserStatus,
-    onSuccess: (_data, variables) => {
-      toast.success(
-        variables.status === 'ACTIVE' ? 'User activated.' : 'User deactivated.',
-      );
+  const tenantUserProfileQuery = useQuery({
+    queryKey: ['super-admin', 'tenant-user-profile', tenantId, selectedProfileId],
+    queryFn: () =>
+      getTenantUserProfile({
+        tenantId,
+        userId: selectedProfileId ?? '',
+      }),
+    enabled: Boolean(tenantId && selectedProfileId),
+  });
+
+  const deactivateUserMutation = useMutation({
+    mutationFn: (user: TenantUserSummary) => {
+      const userId = getUserIdentifier(user);
+
+      if (!userId) {
+        throw new Error('Unable to identify selected user.');
+      }
+
+      return updateTenantUserStatus({
+        tenantId,
+        userId,
+        status: 'INACTIVE',
+      });
+    },
+    onSuccess: () => {
+      toast.success('User deactivated.');
+      queryClient.invalidateQueries({
+        queryKey: ['super-admin', 'tenant-users', tenantId],
+      });
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error));
+    },
+  });
+
+  const activateUserMutation = useMutation({
+    mutationFn: async (user: TenantUserSummary) => {
+      const userId = getUserIdentifier(user);
+
+      if (!userId) {
+        throw new Error('Unable to identify selected user.');
+      }
+
+      await updateTenantUserStatus({
+        tenantId,
+        userId,
+        status: 'ACTIVE',
+      });
+
+      return resetTenantUserPassword({
+        tenantId,
+        userId,
+      });
+    },
+    onSuccess: (data) => {
+      const activatedUser = data.user;
+      toast.success(data.message || 'User activated. Temporary password generated.');
+      setActivationPassword({
+        label: getUserPrimaryLabel(activatedUser),
+        email: activatedUser.email,
+        temporaryPassword: data.temporaryPassword,
+        message: data.message,
+      });
       queryClient.invalidateQueries({
         queryKey: ['super-admin', 'tenant-users', tenantId],
       });
@@ -188,6 +254,12 @@ const TenantUsersPage = () => {
     }
   }, [tenantUsersQuery.error]);
 
+  useEffect(() => {
+    if (tenantUserProfileQuery.error) {
+      toast.error(getErrorMessage(tenantUserProfileQuery.error));
+    }
+  }, [tenantUserProfileQuery.error]);
+
   const tenant = useMemo(
     () =>
       tenantsQuery.data?.find((candidate) => candidate.tenantId === tenantId) ??
@@ -203,6 +275,7 @@ const TenantUsersPage = () => {
   const selectedProfileUser = users.find(
     (user) => selectedProfileId && getUserIdentifier(user) === selectedProfileId,
   );
+  const profileUser = tenantUserProfileQuery.data ?? selectedProfileUser;
 
   const handleUserStatusAction = (user: TenantUserSummary) => {
     const userId = getUserIdentifier(user);
@@ -212,11 +285,25 @@ const TenantUsersPage = () => {
       return;
     }
 
-    userStatusMutation.mutate({
-      tenantId,
-      userId,
-      status: status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
-    });
+    if (status === 'ACTIVE') {
+      deactivateUserMutation.mutate(user);
+      return;
+    }
+
+    activateUserMutation.mutate(user);
+  };
+
+  const copyTemporaryPassword = async () => {
+    if (!activationPassword?.temporaryPassword) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(activationPassword.temporaryPassword);
+      toast.success('Temporary password copied.');
+    } catch {
+      toast.error('Unable to copy temporary password.');
+    }
   };
 
   return (
@@ -392,8 +479,10 @@ const TenantUsersPage = () => {
                   const status = normalizeUserStatus(user.status);
                   const userId = getUserIdentifier(user);
                   const isUpdating =
-                    userStatusMutation.isPending &&
-                    userStatusMutation.variables?.userId === userId;
+                    (deactivateUserMutation.isPending &&
+                      getUserIdentifier(deactivateUserMutation.variables) === userId) ||
+                    (activateUserMutation.isPending &&
+                      getUserIdentifier(activateUserMutation.variables) === userId);
 
                   return (
                     <div className="flex flex-wrap gap-2">
@@ -407,7 +496,13 @@ const TenantUsersPage = () => {
                             : 'rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-70'
                         }
                       >
-                        {status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                        {isUpdating
+                          ? status === 'ACTIVE'
+                            ? 'Deactivating...'
+                            : 'Activating...'
+                          : status === 'ACTIVE'
+                            ? 'Deactivate'
+                            : 'Activate'}
                       </button>
                       <button
                         type="button"
@@ -450,59 +545,122 @@ const TenantUsersPage = () => {
         </div>
       )}
 
-      {selectedProfileUser ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <Modal
+        title="User Profile"
+        isOpen={Boolean(selectedProfileId)}
+        onClose={() => updateParams({ profile: null })}
+      >
+        {tenantUserProfileQuery.isLoading && !profileUser ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {['profile-1', 'profile-2', 'profile-3', 'profile-4', 'profile-5', 'profile-6'].map(
+              (item) => (
+                <div key={item}>
+                  <div className="h-3 w-20 animate-pulse rounded bg-slate-200" />
+                  <div className="mt-2 h-4 w-36 animate-pulse rounded bg-slate-200" />
+                </div>
+              ),
+            )}
+          </div>
+        ) : null}
+
+        {tenantUserProfileQuery.error && !profileUser ? (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            Unable to load this user profile.
+          </p>
+        ) : null}
+
+        {profileUser ? (
+          <div className="space-y-4">
             <div>
-              <h3 className="text-lg font-semibold text-slate-900">User Profile</h3>
-              <p className="mt-1 text-sm text-slate-600">
-                {getUserPrimaryLabel(selectedProfileUser)}
+              <p className="text-base font-semibold text-slate-900">
+                {getUserPrimaryLabel(profileUser)}
+              </p>
+              <p className="mt-1 text-sm text-slate-500">{profileUser.email}</p>
+            </div>
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-slate-500">Role</dt>
+                <dd className="font-medium text-slate-900">{profileUser.role}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Status</dt>
+                <dd className="font-medium text-slate-900">
+                  {normalizeUserStatus(profileUser.status)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Employee ID</dt>
+                <dd className="font-medium text-slate-900">
+                  {getUserIdentifier(profileUser)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Designation</dt>
+                <dd className="font-medium text-slate-900">
+                  {profileUser.designation || '-'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Joining Date</dt>
+                <dd className="font-medium text-slate-900">
+                  {profileUser.joiningDate || '-'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">First Login</dt>
+                <dd className="font-medium text-slate-900">
+                  {profileUser.isFirstLogin ? 'Yes' : 'No'}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        title="Temporary Password"
+        isOpen={Boolean(activationPassword)}
+        onClose={() => setActivationPassword(null)}
+      >
+        {activationPassword ? (
+          <div className="space-y-4 text-sm text-slate-700">
+            <p>
+              {activationPassword.label} has been activated and password reset.
+              Tell the user to log in with this temporary password. They will be
+              forced to change it on next login.
+            </p>
+            {activationPassword.email ? (
+              <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                {activationPassword.email}
+              </p>
+            ) : null}
+            <div className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
+              <p className="text-xs font-semibold uppercase tracking-wide">
+                Temporary Password
+              </p>
+              <p className="mt-1 break-all font-mono text-base font-semibold">
+                {activationPassword.temporaryPassword}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => updateParams({ profile: null })}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              Close
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setActivationPassword(null)}
+                className="w-1/2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={copyTemporaryPassword}
+                className="w-1/2 rounded-lg bg-teal-600 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-700"
+              >
+                Copy Password
+              </button>
+            </div>
           </div>
-          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <dt className="text-slate-500">Name</dt>
-              <dd className="font-medium text-slate-900">
-                {getUserPrimaryLabel(selectedProfileUser)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Email</dt>
-              <dd className="font-medium text-slate-900">{selectedProfileUser.email}</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Role</dt>
-              <dd className="font-medium text-slate-900">{selectedProfileUser.role}</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Status</dt>
-              <dd className="font-medium text-slate-900">
-                {normalizeUserStatus(selectedProfileUser.status)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Employee ID</dt>
-              <dd className="font-medium text-slate-900">
-                {getUserIdentifier(selectedProfileUser)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Designation</dt>
-              <dd className="font-medium text-slate-900">
-                {selectedProfileUser.designation || '-'}
-              </dd>
-            </div>
-          </dl>
-        </div>
-      ) : null}
+        ) : null}
+      </Modal>
     </section>
   );
 };

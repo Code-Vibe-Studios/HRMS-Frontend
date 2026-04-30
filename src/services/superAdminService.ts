@@ -1,6 +1,7 @@
 import api from '../api/axios';
 import type {
   PaginatedResponse,
+  ResetTenantUserPasswordResponse,
   Role,
   SuperAdminStatsResponse,
   SuperAdminTenantAnalytics,
@@ -91,6 +92,23 @@ export const updateTenantStatus = async ({
   return data;
 };
 
+export const updateTenantLogo = async ({
+  tenantId,
+  logo,
+}: {
+  tenantId: string;
+  logo: File;
+}) => {
+  const formData = new FormData();
+  formData.append('logo', logo);
+
+  const { data } = await api.patch<Tenant>(
+    `/super-admin/tenants/${tenantId}/logo`,
+    formData,
+  );
+  return data;
+};
+
 export const updateTenantUserStatus = async ({
   tenantId,
   userId,
@@ -103,6 +121,32 @@ export const updateTenantUserStatus = async ({
   const { data } = await api.patch<TenantUserSummary>(
     `/super-admin/tenants/${tenantId}/users/${userId}/status`,
     { status },
+  );
+  return data;
+};
+
+export const resetTenantUserPassword = async ({
+  tenantId,
+  userId,
+}: {
+  tenantId: string;
+  userId: string;
+}) => {
+  const { data } = await api.patch<ResetTenantUserPasswordResponse>(
+    `/super-admin/tenants/${tenantId}/users/${encodeURIComponent(userId)}/reset-password`,
+  );
+  return data;
+};
+
+export const getTenantUserProfile = async ({
+  tenantId,
+  userId,
+}: {
+  tenantId: string;
+  userId: string;
+}) => {
+  const { data } = await api.get<TenantUserSummary>(
+    `/super-admin/tenants/${tenantId}/users/${encodeURIComponent(userId)}`,
   );
   return data;
 };
