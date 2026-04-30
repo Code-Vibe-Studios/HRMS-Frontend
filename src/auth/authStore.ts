@@ -20,6 +20,7 @@ interface AuthStore {
   userId: string | null;
   role: Role | null;
   tenantCode: string | null;
+  tenantLogoUrl: string | null;
   databaseName: string | null;
   email: string | null;
   fullName: string | null;
@@ -45,6 +46,7 @@ const initialState = {
   userId: null,
   role: null,
   tenantCode: null,
+  tenantLogoUrl: null,
   databaseName: null,
   email: null,
   fullName: null,
@@ -64,6 +66,7 @@ export const useAuthStore = create<AuthStore>()(
           userId: auth.userId ?? auth.id ?? null,
           role: normalizeAuthRole(auth.role),
           tenantCode: auth.tenantCode ?? null,
+          tenantLogoUrl: auth.tenantLogoUrl ?? auth.logoUrl ?? auth.companyLogoUrl ?? null,
           databaseName: auth.databaseName ?? null,
           mustChangePassword: Boolean(auth.mustChangePassword ?? auth.isFirstLogin),
           email: auth.email ?? null,
@@ -94,6 +97,7 @@ export const useAuthStore = create<AuthStore>()(
         userId: state.userId,
         role: state.role,
         tenantCode: state.tenantCode,
+        tenantLogoUrl: state.tenantLogoUrl,
         databaseName: state.databaseName,
         email: state.email,
         fullName: state.fullName,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
@@ -27,8 +27,18 @@ const createTenantSchema = z.object({
 
 type CreateTenantFormValues = z.infer<typeof createTenantSchema>;
 
+const acceptedLogoTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];
+const maxLogoSizeBytes = 2 * 1024 * 1024;
+
+const getTenantLogoUrl = (tenant: Tenant) =>
+  tenant.tenantLogoUrl ?? tenant.logoUrl ?? tenant.companyLogoUrl ?? null;
+
 const TenantPage = () => {
   const [createdTenant, setCreatedTenant] = useState<Tenant | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const [logoInputKey, setLogoInputKey] = useState(0);
 
   const {
     register,
@@ -52,6 +62,10 @@ const TenantPage = () => {
     onSuccess: (data) => {
       setCreatedTenant(data);
       reset();
+      setLogoFile(null);
+      setLogoPreviewUrl(null);
+      setLogoError(null);
+      setLogoInputKey((key) => key + 1);
       toast.success('Tenant created successfully.');
     },
     onError: (error) => {
@@ -62,11 +76,52 @@ const TenantPage = () => {
   });
 
   const onSubmit = (values: CreateTenantFormValues) => {
+    if (logoError) {
+      return;
+    }
+
     createTenantMutation.mutate({
       ...values,
       tenantCode: values.tenantCode.trim().toUpperCase(),
+      logo: logoFile,
     });
   };
+
+  const onLogoChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    setLogoError(null);
+
+    if (!file) {
+      setLogoFile(null);
+      setLogoPreviewUrl(null);
+      return;
+    }
+
+    if (!acceptedLogoTypes.includes(file.type)) {
+      setLogoFile(null);
+      setLogoPreviewUrl(null);
+      setLogoError('Upload a PNG, JPG, WebP, or SVG logo.');
+      return;
+    }
+
+    if (file.size > maxLogoSizeBytes) {
+      setLogoFile(null);
+      setLogoPreviewUrl(null);
+      setLogoError('Logo must be 2 MB or smaller.');
+      return;
+    }
+
+    setLogoFile(file);
+    setLogoPreviewUrl(URL.createObjectURL(file));
+  };
+
+  useEffect(() => {
+    return () => {
+      if (logoPreviewUrl) {
+        URL.revokeObjectURL(logoPreviewUrl);
+      }
+    };
+  }, [logoPreviewUrl]);
 
   return (
     <section className="space-y-6">
@@ -150,6 +205,38 @@ const TenantPage = () => {
             ) : null}
           </div>
 
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="tenantLogo"
+              className="mb-1 block text-sm font-medium text-slate-700"
+            >
+              Company Logo (Optional)
+            </label>
+            <input
+              key={logoInputKey}
+              id="tenantLogo"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              onChange={onLogoChange}
+            />
+            {logoError ? (
+              <p className="mt-1 text-xs text-rose-600">{logoError}</p>
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">
+                PNG, JPG, WebP, or SVG. Max 2 MB.
+              </p>
+            )}
+            {logoPreviewUrl ? (
+              <div className="mt-3 flex h-20 items-center rounded-xl border border-slate-200 bg-slate-50 px-4">
+                <img
+                  src={logoPreviewUrl}
+                  alt="Selected tenant logo preview"
+                  className="max-h-14 max-w-full object-contain"
+                />
+              </div>
+            ) : null}
+          </div>
+
           {errors.root?.message ? (
             <p className="sm:col-span-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
               {errors.root.message}
@@ -203,6 +290,18 @@ const TenantPage = () => {
                 <span className="font-semibold">Admin Email:</span>{' '}
                 {createdTenant.adminEmail}
               </p>
+            ) : null}
+            {getTenantLogoUrl(createdTenant) ? (
+              <div className="sm:col-span-2">
+                <span className="font-semibold">Logo:</span>
+                <div className="mt-2 flex h-16 items-center rounded-xl border border-emerald-200 bg-white/70 px-3">
+                  <img
+                    src={getTenantLogoUrl(createdTenant) ?? ''}
+                    alt={`${createdTenant.name} logo`}
+                    className="max-h-12 max-w-full object-contain"
+                  />
+                </div>
+              </div>
             ) : null}
           </div>
         </div>

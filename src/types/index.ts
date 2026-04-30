@@ -1,5 +1,9 @@
 export type Role = 'SUPER_ADMIN' | 'ADMIN' | 'HR' | 'EMPLOYEE';
 
+export type TenantStatus = 'ACTIVE' | 'INACTIVE' | 'DELETED';
+
+export type UserStatus = 'ACTIVE' | 'INACTIVE';
+
 export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export type AttendanceDayStatus =
@@ -77,6 +81,9 @@ export interface LoginResponse {
   mustChangePassword?: boolean;
   designation?: string | null;
   tenantCode?: string | null;
+  tenantLogoUrl?: string | null;
+  logoUrl?: string | null;
+  companyLogoUrl?: string | null;
 }
 
 export interface TenantCreatePayload {
@@ -85,16 +92,24 @@ export interface TenantCreatePayload {
   adminEmail: string;
   adminPassword: string;
   adminDesignation: string;
+  logo?: File | null;
 }
 
 export interface Tenant {
   id: string;
   name: string;
   tenantCode?: string;
+  status?: TenantStatus;
+  logoUrl?: string | null;
+  tenantLogoUrl?: string | null;
+  companyLogoUrl?: string | null;
   adminUserId?: string;
   adminEmail?: string;
   databaseName?: string;
   createdAt?: string;
+  updatedAt?: string | null;
+  deactivatedAt?: string | null;
+  deletedAt?: string | null;
 }
 
 export interface User {
@@ -337,6 +352,10 @@ export interface SuperAdminTenantAnalytics {
   tenantId: string;
   tenantName: string;
   tenantCode: string;
+  status: TenantStatus;
+  logoUrl?: string | null;
+  tenantLogoUrl?: string | null;
+  companyLogoUrl?: string | null;
   totalUsers: number;
   adminCount: number;
   hrCount: number;
@@ -345,15 +364,24 @@ export interface SuperAdminTenantAnalytics {
 
 export interface TenantUserSummary {
   id?: string;
+  employeeId?: string;
   userId?: string;
   email: string;
   fullName?: string | null;
   name?: string | null;
   role: Role;
+  status: UserStatus;
   designation: string;
   tenantId?: string;
   joiningDate?: string | null;
+  isFirstLogin?: boolean;
   createdAt?: string;
+}
+
+export interface ResetTenantUserPasswordResponse {
+  message: string;
+  temporaryPassword: string;
+  user: TenantUserSummary;
 }
 
 export interface UserSearchResult {
@@ -394,7 +422,8 @@ export interface PaginatedResponse<T> {
   content: T[];
   page?: number;
   number?: number;
-  size: number;
+  currentPage?: number;
+  size?: number;
   totalElements: number;
   totalPages: number;
   pageable?: {
