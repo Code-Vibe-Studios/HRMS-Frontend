@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 import { useAuthStore } from '../auth/authStore';
+import LogoImage from '../components/LogoImage';
 import Modal from '../components/Modal';
 import Table from '../components/Table';
 import {
@@ -13,6 +14,7 @@ import {
   updateTenantStatus,
 } from '../services/superAdminService';
 import type { SuperAdminTenantAnalytics, TenantStatus } from '../types';
+import { getTenantLogoUrl } from '../utils/assets';
 import { getErrorMessage } from '../utils/error';
 
 type TenantAction = 'ACTIVATE' | 'DEACTIVATE' | 'DELETE';
@@ -39,9 +41,6 @@ const normalizeTenantStatus = (status: SuperAdminTenantAnalytics['status']): Ten
 
   return 'ACTIVE';
 };
-
-const getTenantLogoUrl = (tenant: SuperAdminTenantAnalytics) =>
-  tenant.tenantLogoUrl ?? tenant.logoUrl ?? tenant.companyLogoUrl ?? null;
 
 const dashboardSkeletonItems = ['stats-1', 'stats-2', 'stats-3'];
 const tableSkeletonRows = ['row-1', 'row-2', 'row-3', 'row-4'];
@@ -325,13 +324,14 @@ const SuperAdminDashboardPage = () => {
                     return (
                       <div className="flex items-center gap-3">
                         {logoUrl ? (
-                          <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white px-2">
-                            <img
-                              src={logoUrl}
-                              alt={`${tenant.tenantName} logo`}
-                              className="max-h-7 max-w-full object-contain"
-                            />
-                          </div>
+                          <LogoImage
+                            src={logoUrl}
+                            alt={`${tenant.tenantName} logo`}
+                            fallbackLabel={tenant.tenantCode}
+                            frameClassName="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white px-2"
+                            imageClassName="max-h-7 max-w-full object-contain"
+                            fallbackClassName="text-[10px] font-semibold uppercase tracking-wide text-slate-500"
+                          />
                         ) : null}
                         <div>
                           <p className="font-medium text-slate-900">{tenant.tenantName}</p>
@@ -519,13 +519,13 @@ const SuperAdminDashboardPage = () => {
               <p className="font-semibold text-slate-900">{logoTenant.tenantName}</p>
               <p className="text-xs text-slate-500">{logoTenant.tenantCode}</p>
               {getTenantLogoUrl(logoTenant) ? (
-                <div className="mt-3 flex h-16 items-center rounded-xl border border-slate-200 bg-slate-50 px-4">
-                  <img
-                    src={getTenantLogoUrl(logoTenant) ?? ''}
-                    alt={`${logoTenant.tenantName} current logo`}
-                    className="max-h-12 max-w-full object-contain"
-                  />
-                </div>
+                <LogoImage
+                  src={getTenantLogoUrl(logoTenant)}
+                  alt={`${logoTenant.tenantName} current logo`}
+                  fallbackLabel={logoTenant.tenantCode}
+                  frameClassName="mt-3 flex h-16 items-center rounded-xl border border-slate-200 bg-slate-50 px-4"
+                  imageClassName="max-h-12 max-w-full object-contain"
+                />
               ) : null}
             </div>
           ) : null}

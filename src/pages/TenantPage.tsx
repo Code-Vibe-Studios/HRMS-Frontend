@@ -5,8 +5,10 @@ import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import { z } from 'zod';
 
+import LogoImage from '../components/LogoImage';
 import { createTenant } from '../services/tenantService';
 import type { Tenant } from '../types';
+import { getTenantLogoUrl } from '../utils/assets';
 import { getErrorMessage } from '../utils/error';
 
 const createTenantSchema = z.object({
@@ -29,9 +31,6 @@ type CreateTenantFormValues = z.infer<typeof createTenantSchema>;
 
 const acceptedLogoTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];
 const maxLogoSizeBytes = 2 * 1024 * 1024;
-
-const getTenantLogoUrl = (tenant: Tenant) =>
-  tenant.tenantLogoUrl ?? tenant.logoUrl ?? tenant.companyLogoUrl ?? null;
 
 const TenantPage = () => {
   const [createdTenant, setCreatedTenant] = useState<Tenant | null>(null);
@@ -74,6 +73,8 @@ const TenantPage = () => {
       toast.error(message);
     },
   });
+
+  const createdTenantLogoUrl = getTenantLogoUrl(createdTenant);
 
   const onSubmit = (values: CreateTenantFormValues) => {
     if (logoError) {
@@ -291,16 +292,16 @@ const TenantPage = () => {
                 {createdTenant.adminEmail}
               </p>
             ) : null}
-            {getTenantLogoUrl(createdTenant) ? (
+            {createdTenantLogoUrl ? (
               <div className="sm:col-span-2">
                 <span className="font-semibold">Logo:</span>
-                <div className="mt-2 flex h-16 items-center rounded-xl border border-emerald-200 bg-white/70 px-3">
-                  <img
-                    src={getTenantLogoUrl(createdTenant) ?? ''}
-                    alt={`${createdTenant.name} logo`}
-                    className="max-h-12 max-w-full object-contain"
-                  />
-                </div>
+                <LogoImage
+                  src={createdTenantLogoUrl}
+                  alt={`${createdTenant.name} logo`}
+                  fallbackLabel={createdTenant.tenantCode ?? createdTenant.name}
+                  frameClassName="mt-2 flex h-16 items-center rounded-xl border border-emerald-200 bg-white/70 px-3"
+                  imageClassName="max-h-12 max-w-full object-contain"
+                />
               </div>
             ) : null}
           </div>
