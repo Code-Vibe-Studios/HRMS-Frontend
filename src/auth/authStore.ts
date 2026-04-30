@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { LoginResponse, Role } from '../types';
+import { getTenantLogoUrl } from '../utils/assets';
 
 const AUTH_STORAGE_KEY = 'hrms-auth';
 
@@ -66,7 +67,7 @@ export const useAuthStore = create<AuthStore>()(
           userId: auth.userId ?? auth.id ?? null,
           role: normalizeAuthRole(auth.role),
           tenantCode: auth.tenantCode ?? null,
-          tenantLogoUrl: auth.tenantLogoUrl ?? auth.logoUrl ?? auth.companyLogoUrl ?? null,
+          tenantLogoUrl: getTenantLogoUrl(auth),
           databaseName: auth.databaseName ?? null,
           mustChangePassword: Boolean(auth.mustChangePassword ?? auth.isFirstLogin),
           email: auth.email ?? null,

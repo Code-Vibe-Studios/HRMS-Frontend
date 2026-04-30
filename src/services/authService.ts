@@ -1,5 +1,6 @@
 import api from '../api/axios';
 import type { LoginPayload, LoginResponse, ResetPasswordPayload, Role } from '../types';
+import { getTenantLogoUrl } from '../utils/assets';
 
 const normalizeToken = (value?: string) => {
   const token = value?.trim();
@@ -25,7 +26,7 @@ const normalizeLoginResponse = (data: LoginResponse): LoginResponse => {
   const token = normalizeToken(data.token ?? data.jwt ?? data.accessToken);
   const userId = data.userId ?? data.id;
   const role = normalizeRole(typeof data.role === 'string' ? data.role : undefined);
-  const tenantLogoUrl = data.tenantLogoUrl ?? data.logoUrl ?? data.companyLogoUrl ?? null;
+  const tenantLogoUrl = getTenantLogoUrl(data);
 
   if (!token || !userId || !role || !data.email) {
     throw new Error('Login response is missing required session fields.');

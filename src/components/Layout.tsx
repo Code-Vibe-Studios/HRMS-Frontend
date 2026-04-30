@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '../auth/authStore';
+import LogoImage from './LogoImage';
 import type { Role } from '../types';
 
 interface NavItem {
@@ -128,15 +129,15 @@ const Layout = () => {
         </aside>
 
         <main className="flex-1 px-4 py-6 md:px-8 md:py-8">
-          {tenantLogoUrl ? (
+          {tenantLogoUrl?.trim() ? (
             <div className="mb-4 flex justify-end">
-              <div className="flex h-14 min-w-24 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 shadow-sm">
-                <img
-                  src={tenantLogoUrl}
-                  alt={tenantCode ? `${tenantCode} logo` : 'Tenant logo'}
-                  className="max-h-10 max-w-40 object-contain"
-                />
-              </div>
+              <LogoImage
+                src={tenantLogoUrl}
+                alt={tenantCode ? `${tenantCode} logo` : 'Tenant logo'}
+                fallbackLabel={tenantCode}
+                frameClassName="flex h-14 min-w-24 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 shadow-sm"
+                imageClassName="max-h-10 max-w-40 object-contain"
+              />
             </div>
           ) : null}
           <Outlet />
